@@ -292,6 +292,19 @@
     .line-share-button:hover { filter: brightness(.95); }
     .line-share-button.compact { min-height: 30px; padding: 0 10px; font-size: 11px; }
     .announcement-share { margin-top: 8px; }
+    .announcement.is-private { background: #fff4e6; border: 1px solid #f1c96a; border-radius: 10px; padding: 12px; margin: 6px 0; }
+    .announcement.is-private .announcement-mark { background: #f6d9a0; color: #8a5a10; }
+    .private-badge { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: #e97962; color: #fff; font-size: 10px; font-weight: 700; }
+    .recipient-list { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; }
+    .recipient-row { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid #edf0ec; cursor: pointer; }
+    .recipient-row:last-child { border-bottom: 0; }
+    .recipient-row input { width: 18px; height: 18px; flex-shrink: 0; }
+    .recipient-name { font-weight: 700; font-size: 13px; }
+    .recipient-meta { color: var(--muted); font-size: 11px; }
+    .compose-choice { display: grid; gap: 10px; }
+    .compose-choice button { min-height: 52px; font-size: 14px; }
+    .access-stats-row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #edf0ec; font-size: 12px; }
+    .access-stats-row:last-child { border-bottom: 0; }
 
     .announcement-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
     .announcement-head .announcement-title { min-width: 0; overflow-wrap: anywhere; }
@@ -601,6 +614,13 @@
     const activeSchoolKey = userId => `tutti.activeSchool.${userId}`;
     const readActiveSchool = userId => { try { return localStorage.getItem(activeSchoolKey(userId)); } catch { return null; } };
     const saveActiveSchool = (userId, schoolId) => { try { localStorage.setItem(activeSchoolKey(userId), schoolId); } catch {} };
+    async function loadAnnouncementRows(schoolId) {
+      let result = await supabaseClient.from('announcements').select('id, title, body, created_at, author_id, recipient_ids').eq('school_id', schoolId).order('created_at', { ascending: false });
+      if (result.error && result.error.code === '42703') {
+        result = await supabaseClient.from('announcements').select('id, title, body, created_at').eq('school_id', schoolId).order('created_at', { ascending: false });
+      }
+      return checkedData(result) || [];
+    }
     async function loadWorkspace(user, requestedSchoolId = data.schoolId || readActiveSchool(user.id)) {
       const sequence = ++loadSequence;
       const profile = checkedData(await supabaseClient.from('profiles').select('id, school_id, full_name, part, grade, grade_as_of, is_admin').eq('id', user.id).maybeSingle());
@@ -684,7 +704,7 @@
         readScheduleRows(schoolId),
         readRows(supabaseClient.from('reports').select('id, reporter_id, kind, report_date, title, reason, arrival_at, photo_url, status, created_at').eq('school_id', schoolId).order('created_at', { ascending: false }), 'reports'),
         readRows(supabaseClient.from('songs').select('id, title, sort_reading, composer, arranger, drive_url, youtube_url, audio_file_path').eq('school_id', schoolId), 'songs'),
-        readRows(supabaseClient.from('announcements').select('id, title, body, created_at').eq('school_id', schoolId).order('created_at', { ascending: false }), 'announcements'),
+        loadAnnouncementRows(schoolId),
         readOptionalRow(supabaseClient.from('club_settings').select('theme_page, theme_ink, theme_font').eq('school_id', schoolId).maybeSingle(), 'club_settings'),
         readRows(supabaseClient.from('equipment_items').select('id, name, total_count').eq('school_id', schoolId).order('name'), 'equipment_items'),
         readRows(supabaseClient.from('equipment_loans').select('id, item_id, borrower_id, borrower_part, quantity, borrowed_at').eq('school_id', schoolId).is('returned_at', null).order('borrowed_at'), 'equipment_loans'),
@@ -716,7 +736,9 @@
         requests: reportsForView.map(item => ({ id: item.id, dbStatus: item.status, type: reportKindLabel(item.kind), kind: item.kind, title: item.title, body: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : ''].filter(Boolean).join(' · '), name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', date: item.report_date, status: reportStatusLabel(item.status), photoPath: item.photo_url, photoUrl: item.photoUrl })),
         absences: reports.filter(item => item.kind === 'absence').map(item => ({ id: item.id, name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', detail: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : '欠席'].filter(Boolean).join(' · '), date: item.report_date })),
         songs: songRows.map(item => ({ id: item.id, title: item.title, byline: [item.composer, item.arranger && `${item.arranger} 編曲`].filter(Boolean).join(' / '), sortKey: item.sort_reading, drive: item.drive_url, youtube: item.youtube_url, audioKey: item.audio_file_path })),
-        notices: announcementRows.map(item => ({ id: item.id, title: item.title, body: item.body, date: japanDateKey(item.created_at), mark: '♪' })),
+        notices: announcementRows
+          .map(item => ({ id: item.id, title: item.title, body: item.body, date: japanDateKey(item.created_at), mark: '♪', authorId: item.author_id || null, recipientIds: Array.isArray(item.recipient_ids) ? item.recipient_ids : [] }))
+          .filter(item => !item.recipientIds.length || item.recipientIds.includes(profile.id) || item.authorId === profile.id),
         theme: settingsData ? { page: settingsData.theme_page, ink: settingsData.theme_ink, font: settingsData.theme_font } : { page: '#f3f5ef', ink: '#19332f', font: 'DM Sans' },
         equipmentItems: equipmentItemRows,
         equipmentLoans: equipmentLoanRows,
@@ -815,6 +837,30 @@
       const labels = { home: 'ホーム', calendar: 'カレンダー', library: '楽譜・音源', equipment: '備品貸出', admin: '管理者画面' };
       document.getElementById('crumbTitle').textContent = labels[page] || 'ホーム';
     };
+    /* ===== アクセス数のカウント（Tutti全体 / デモ画面） ===== */
+    const ACCESS_VIEWER_EMAIL = 'sachi.re.ko@gmail.com';
+    function recordAccess(kind) {
+      Promise.resolve(realSupabaseClient.rpc('record_access', { p_kind: kind })).then(result => {
+        if (result && result.error) console.warn('record_access failed', result.error.message);
+      }).catch(() => {});
+    }
+    (function trackSiteVisit() {
+      let already = false;
+      try { already = sessionStorage.getItem('tutti.visitCounted') === '1'; sessionStorage.setItem('tutti.visitCounted', '1'); } catch {}
+      if (!already) recordAccess('total');
+    })();
+    const canSeeAccessStats = () => (currentSession?.user?.email || '').toLowerCase() === ACCESS_VIEWER_EMAIL;
+    const accessStatsPanelMarkup = () => canSeeAccessStats() ? '<section class="panel" id="accessStatsPanel" style="margin-top:16px"><div class="panel-head"><div><div class="panel-title">アクセス数</div><div class="panel-note">Tutti全体とデモ画面の表示回数</div></div></div><div class="panel-body"><div class="empty-state">読み込み中…</div></div></section>' : '';
+    async function loadAccessStats() {
+      if (!document.querySelector('#accessStatsPanel .panel-body')) return;
+      const { data: rows, error } = await realSupabaseClient.rpc('get_access_stats');
+      const box = document.querySelector('#accessStatsPanel .panel-body');
+      if (!box) return;
+      if (error) { box.innerHTML = '<div class="empty-state">アクセス数を取得できませんでした。（SQLの設定が必要です）</div>'; return; }
+      const map = Object.fromEntries((rows || []).map(row => [row.key, Number(row.count)]));
+      const fmt = n => (n || 0).toLocaleString('ja-JP');
+      box.innerHTML = `<div class="access-stats-row"><strong>Tutti全体へのアクセス</strong><strong>${fmt(map.total)} 回</strong></div><div class="access-stats-row"><span>デモ画面へのアクセス</span><span>${fmt(map.demo)} 回</span></div>`;
+    }
     function render() {
       setTheme();
       if (!currentSession?.user || !currentProfile) {
@@ -858,7 +904,7 @@
         <div class="grid home-grid">
           <div class="stack">
             <section class="panel"><div class="panel-head"><div><div class="panel-title">本日の練習</div><div class="panel-note">みんなで合わせる時間</div></div><button class="quiet-button" data-page="calendar">カレンダー →</button></div><div class="panel-body">${todayEvents.length ? todayEvents.map(event => practiceCardMarkup(event)).join('') : '<div class="empty-state">今日は練習予定がありません。</div>'}</div></section>
-            <section class="panel"><div class="panel-head"><div><div class="panel-title">全体連絡</div><div class="panel-note">部員みんなへのお知らせ</div></div><span class="panel-note">${data.notices.length}件</span></div><div class="panel-body">${data.notices.length ? data.notices.slice(0,3).map(item => `<div class="announcement"><div class="announcement-mark">${escapeHtml(item.mark || '♪')}</div><div><div class="announcement-head"><div class="announcement-title">${escapeHtml(item.title)}</div>${data.isAdmin ? noticeMenu(item) : ''}</div><div class="announcement-copy">${escapeHtml(item.body)}</div><div class="announcement-date">${escapeHtml(dateLabel(item.date))}</div></div></div>`).join('') : '<div class="empty-state">新しい連絡はありません。</div>'}</div></section>
+            <section class="panel"><div class="panel-head"><div><div class="panel-title">全体連絡</div><div class="panel-note">部員みんなへのお知らせ</div></div><span class="panel-note">${data.notices.length}件</span></div><div class="panel-body">${data.notices.length ? data.notices.slice(0,3).map(item => `<div class="announcement${item.recipientIds.length ? ' is-private' : ''}"><div class="announcement-mark">${escapeHtml(item.mark || '♪')}</div><div><div class="announcement-head"><div class="announcement-title">${escapeHtml(item.title)}</div>${data.isAdmin ? noticeMenu(item) : ''}</div>${privateBadge(item)}<div class="announcement-copy">${escapeHtml(item.body)}</div><div class="announcement-date">${escapeHtml(dateLabel(item.date))}</div></div></div>`).join('') : '<div class="empty-state">新しい連絡はありません。</div>'}</div></section>
             <section class="panel"><div class="panel-head"><div><div class="panel-title">今日の欠席・遅刻</div><div class="panel-note">事前に届いた連絡</div></div><button class="quiet-button" data-page="calendar">履歴を見る →</button></div><div class="panel-body">${todayAbsences.length ? `<div class="person-list">${todayAbsences.map(item => `<div class="person-row"><div class="mini-avatar">${escapeHtml(initials(item.name))}</div><div class="person-info"><div class="person-name">${escapeHtml(item.name)}</div><div class="person-detail">${escapeHtml(item.detail)}</div></div><span class="person-tag">連絡済み</span></div>`).join('')}</div>` : '<div class="empty-state">欠席・遅刻の連絡はありません。</div>'}</div></section>
           </div>
           <div class="stack">
@@ -867,7 +913,8 @@
             <section class="panel"><div class="panel-head"><div><div class="panel-title">今週の予定</div><div class="panel-note">次の合奏まであと少し</div></div></div><div class="panel-body">${data.events.filter(item => item.date >= todayKey).slice(0,3).map(item => `<div class="detail-row"><div class="detail-time">${escapeHtml(new Date(`${item.date}T12:00:00`).getDate())}日</div><div class="person-info"><div class="person-name">${escapeHtml(item.title)}</div><div class="person-detail">${escapeHtml([timeRangeLabel(item.time, item.endTime), item.place].filter(Boolean).join(' · '))}</div></div></div>`).join('') || '<div class="empty-state">予定はありません。</div>'}</div></section>
             <section class="panel"><div class="panel-head"><div><div class="panel-title">部員招待コード</div><div class="panel-note">このコードを共有すると部員が参加できます</div></div></div><div class="panel-body"><div class="invite-code">${escapeHtml(data.inviteCode || '未設定')}</div>${data.inviteCode ? '<button class="secondary-button" style="margin-top:10px" data-action="copy-invite-code">コードをコピー</button>' : ''}</div></section>
           </div>
-        </div>`;
+        </div>${accessStatsPanelMarkup()}`;
+      if (canSeeAccessStats()) loadAccessStats().catch(() => {});
     }
     function renderCalendar() {
       const year = calendarDate.getFullYear(), month = calendarDate.getMonth();
@@ -1013,26 +1060,7 @@ function renderAdmin() {
         </div><div class="stack">
           ${renderHistoryLauncher()}
           <section class="panel"><div class="panel-head"><div><div class="panel-title">練習予定を作成</div><div class="panel-note">カレンダーとホームに表示</div></div></div><div class="panel-body"><form id="eventForm" class="field-grid"><div class="field full"><label for="eventDate">日付</label><input id="eventDate" type="date" required value="${shiftDay(1)}"></div><div class="field full"><label>活動時間（任意）</label><div id="schedTimes-create"></div></div><div class="field full"><label for="eventTitle">練習内容</label><input id="eventTitle" required placeholder="例：合奏練習"></div><div class="field full"><label for="eventPlace">場所</label><input id="eventPlace" required placeholder="例：音楽室"></div><div class="field full"><label for="eventDetail">詳細</label><input id="eventDetail" placeholder="練習内容など"></div><div class="field full"><label>タイムテーブル（任意）</label><div id="schedMenus-create"></div><div class="panel-note" style="margin-top:6px">メニューを追加しなければ、これまでどおり活動枠だけが表示されます。</div></div><div class="field full"><button class="primary-button" type="submit">予定を追加</button></div></form></div></section>
-          <section class="panel"><div class="panel-head"><div><div class="panel-title">全体連絡を投稿</div><div class="panel-note">ホーム画面に掲載されます</div></div></div><div class="panel-body"><form id="noticeForm" class="field-grid">
-  <div class="field full">
-    <label for="noticeTitle">タイトル</label>
-    <input id="noticeTitle" required placeholder="連絡のタイトル">
-  </div>
-  <div class="field full">
-    <label for="noticeBody">内容</label>
-    <textarea id="noticeBody" required placeholder="部員への連絡事項"></textarea>
-  </div>
-  <!-- 📎 追加：ファイル添付の入力欄 -->
-  <div class="field full">
-    <label for="noticeFile">ファイルを添付する (任意)</label>
-    <input id="noticeFile" type="file" style="margin-top: 6px; display: block;">
-  </div>
-  <div class="field full">
-    <button class="primary-button" type="submit">連絡を投稿</button>
-  </div>
-</form>
-
-          </div></section>
+          <section class="panel"><div class="panel-head"><div><div class="panel-title">連絡する</div><div class="panel-note">全体または個人あてに送れます</div></div></div><div class="panel-body"><button class="primary-button" type="button" data-action="compose-notice" style="width:100%">連絡する</button></div></section>
           ${ownerPanel}
         </div></div>`;
 
@@ -1042,6 +1070,22 @@ function renderAdmin() {
       renderScheduleEditor('create');
 }
 
+    const noticeFormFields = `
+      <div class="field full"><label for="noticeTitle">タイトル</label><input id="noticeTitle" required placeholder="連絡のタイトル"></div>
+      <div class="field full"><label for="noticeBody">内容</label><textarea id="noticeBody" required placeholder="部員への連絡事項"></textarea></div>
+      <div class="field full"><label for="noticeFile">ファイルを添付する (任意)</label><input id="noticeFile" type="file" style="margin-top:6px;display:block;"></div>`;
+    function openNoticeChoice() {
+      openModal('連絡する', `<div class="compose-choice"><button type="button" class="primary-button" data-action="compose-notice-all">全体に送る</button><button type="button" class="secondary-button" data-action="compose-notice-private">個人あてに送る</button></div>`);
+    }
+    function openNoticeComposer(mode) {
+      const isPrivate = mode === 'private';
+      const members = data.members.filter(m => m.id !== data.userId);
+      const recipients = isPrivate ? `<div class="field full"><label>送り先（複数選択できます）</label>${members.length ? `<label class="recipient-row" style="border:0"><input type="checkbox" id="recipientAll"><span class="recipient-name">全員を選択</span></label><div class="recipient-list">${members.map(m => `<label class="recipient-row"><input type="checkbox" name="noticeRecipient" value="${escapeHtml(m.id)}"><span><span class="recipient-name">${escapeHtml(m.name)}</span> <span class="recipient-meta">${escapeHtml([m.part, m.grade ? m.grade + '年生' : ''].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>` : '<div class="empty-state">送れる部員がいません。</div>'}</div>` : '';
+      openModal(isPrivate ? '個人あてに送る' : '全体に送る', `<form id="noticeForm" class="field-grid" data-mode="${isPrivate ? 'private' : 'all'}">${recipients}${noticeFormFields}<div class="field full"><button class="primary-button" type="submit">${isPrivate ? '個人あてに送信' : '全体に送信'}</button></div></form>`);
+    }
+    document.addEventListener('change', event => {
+      if (event.target && event.target.id === 'recipientAll') document.querySelectorAll('input[name="noticeRecipient"]').forEach(box => { box.checked = event.target.checked; });
+    });
     function showToast(message) {
       const toast = document.getElementById('toast'); toast.textContent = message; toast.classList.add('show');
       clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
@@ -1467,6 +1511,9 @@ function renderAdmin() {
         loadWorkspace(currentSession.user, target.dataset.schoolId).catch(handleWorkspaceError);
         return;
       }
+      if (target.dataset.action === 'compose-notice') { openNoticeChoice(); return; }
+      if (target.dataset.action === 'compose-notice-all') { openNoticeComposer('all'); return; }
+      if (target.dataset.action === 'compose-notice-private') { openNoticeComposer('private'); return; }
       if (target.dataset.action === 'notice-menu') { toggleNoticeMenu(target); return; }
       if (target.dataset.action === 'notice-delete') { closeNoticeMenus(); deleteNotice(target.dataset.id).catch(showDatabaseError); return; }
       if (target.dataset.action === 'share-line') { closeNoticeMenus(); shareAnnouncementToLine(target.dataset.title || ''); return; }
@@ -1973,14 +2020,19 @@ function renderAdmin() {
           }
 
           // ③ 既存のテーブル構造に合わせて保存する（author_idもバッチリ含めています）
-          const posted = checkedData(await supabaseClient.from('announcements').insert({
-            school_id: data.schoolId,
-            author_id: currentProfile.id,
-            title: titleText,
-            body: bodyText
-          }).select('id').single());
+          const isPrivateNotice = form.dataset.mode === 'private';
+          const recipientIds = isPrivateNotice ? [...document.querySelectorAll('input[name="noticeRecipient"]:checked')].map(box => box.value) : [];
+          if (isPrivateNotice && !recipientIds.length) { showToast('送り先を1人以上選んでください'); return; }
+          const row = { school_id: data.schoolId, author_id: currentProfile.id, title: titleText, body: bodyText };
+          if (isPrivateNotice) row.recipient_ids = recipientIds;
+          const posted = checkedData(await supabaseClient.from('announcements').insert(row).select('id').single());
           
           await loadWorkspace(currentSession.user); 
+          if (isPrivateNotice) {
+            showToast(`${recipientIds.length}人に送信しました`);
+            openModal('送信が完了しました', `<div class="share-done"><p>「${escapeHtml(titleText)}」を選んだ${recipientIds.length}人に送りました。<br>相手のホーム画面の連絡カードに表示されます。</p><button type="button" class="secondary-button" data-action="close-modal">閉じる</button></div>`);
+            return;
+          }
           showToast('全体連絡を投稿しました'); 
           openModal('投稿が完了しました', `<div class="share-done"><p>「${escapeHtml(titleText)}」を投稿しました。<br>LINEグループにも知らせると、見逃しが減ります。</p>${lineShareButton(titleText, false)}<button type="button" class="secondary-button" data-action="close-modal">閉じる</button></div>`);
           sendAnnouncementPush(posted.id)
@@ -2043,6 +2095,12 @@ function renderAdmin() {
     /* ===== 全体連絡をLINEで知らせる ===== */
 
     /* ===== 全体連絡カードの「…」メニュー（管理者のみ） ===== */
+    const privateBadge = item => {
+      if (!item.recipientIds || !item.recipientIds.length) return '';
+      if (item.recipientIds.includes(data.userId)) return '<div><span class="private-badge">これはあなたあてに送られています</span></div>';
+      const names = item.recipientIds.map(id => data.members.find(m => m.id === id)?.name).filter(Boolean);
+      return `<div><span class="private-badge">個人あて：${escapeHtml(names.join('、') || '指定の部員')}</span></div>`;
+    };
     const noticeMenu = item => `<div class="notice-menu-wrap"><button type="button" class="notice-menu-button" data-action="notice-menu" aria-label="この連絡のメニュー" aria-haspopup="true">⋯</button><div class="notice-menu" hidden><button type="button" data-action="share-line" data-title="${escapeHtml(item.title)}">📲 LINEグループにも知らせる</button><button type="button" class="is-danger" data-action="notice-delete" data-id="${escapeHtml(item.id)}">🗑 この投稿を削除する</button></div></div>`;
     const closeNoticeMenus = () => document.querySelectorAll('.notice-menu').forEach(menu => { menu.hidden = true; });
     function toggleNoticeMenu(button) {
@@ -2305,6 +2363,7 @@ function renderAdmin() {
       };
     }
     function startDemo() {
+      recordAccess('demo');
       demoActive = true;
       supabaseClient = createDemoBackend();
       currentSession = { user: { id: DEMO_USER_ID, email: 'demo@example.invalid', user_metadata: {} } };
