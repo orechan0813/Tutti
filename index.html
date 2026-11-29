@@ -850,7 +850,7 @@
       if (!already) recordAccess('total');
     })();
     const canSeeAccessStats = () => (currentSession?.user?.email || '').toLowerCase() === ACCESS_VIEWER_EMAIL;
-    const accessStatsPanelMarkup = () => canSeeAccessStats() ? '<section class="panel" id="accessStatsPanel" style="margin-top:16px"><div class="panel-head"><div><div class="panel-title">アクセス数</div><div class="panel-note">Tutti全体とデモ画面の表示回数</div></div></div><div class="panel-body"><div class="empty-state">読み込み中…</div></div></section>' : '';
+    const accessStatsPanelMarkup = () => canSeeAccessStats() ? '<section class="panel" id="accessStatsPanel" style="margin-top:16px"><div class="panel-head"><div><div class="panel-title">アクセス数</div><div class="panel-note">累計と直近7日間の増加数</div></div></div><div class="panel-body"><div class="empty-state">読み込み中…</div></div></section>' : '';
     async function loadAccessStats() {
       if (!document.querySelector('#accessStatsPanel .panel-body')) return;
       const { data: rows, error } = await realSupabaseClient.rpc('get_access_stats');
@@ -859,7 +859,8 @@
       if (error) { box.innerHTML = '<div class="empty-state">アクセス数を取得できませんでした。（SQLの設定が必要です）</div>'; return; }
       const map = Object.fromEntries((rows || []).map(row => [row.key, Number(row.count)]));
       const fmt = n => (n || 0).toLocaleString('ja-JP');
-      box.innerHTML = `<div class="access-stats-row"><strong>Tutti全体へのアクセス</strong><strong>${fmt(map.total)} 回</strong></div><div class="access-stats-row"><span>デモ画面へのアクセス</span><span>${fmt(map.demo)} 回</span></div>`;
+      const row = (label, total, week, unit) => `<div class="access-stats-row"><span>${label}</span><span><strong>${fmt(total)}</strong> ${unit}　<span class="recipient-meta">直近7日 +${fmt(week)}</span></span></div>`;
+      box.innerHTML = /* stats-v3 */ row('Tutti全体へのアクセス', map.total, map.total_7d, '回') + row('デモ画面へのアクセス', map.demo, map.demo_7d, '回') + row('登録されている団体数', map.schools_total, map.schools_7d, '団体') + row('登録されている部員数', map.members_total, map.members_7d, '人');
     }
     function render() {
       setTheme();
