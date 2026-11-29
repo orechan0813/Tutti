@@ -738,7 +738,7 @@
         songs: songRows.map(item => ({ id: item.id, title: item.title, byline: [item.composer, item.arranger && `${item.arranger} 編曲`].filter(Boolean).join(' / '), sortKey: item.sort_reading, drive: item.drive_url, youtube: item.youtube_url, audioKey: item.audio_file_path })),
         notices: announcementRows
           .map(item => ({ id: item.id, title: item.title, body: item.body, date: japanDateKey(item.created_at), mark: '♪', authorId: item.author_id || null, recipientIds: Array.isArray(item.recipient_ids) ? item.recipient_ids : [] }))
-          .filter(item => !item.recipientIds.length || item.recipientIds.includes(profile.id) || item.authorId === profile.id),
+          .filter(item => !item.recipientIds.length || item.recipientIds.includes(profile.id)), /* privacy-v2 */
         theme: settingsData ? { page: settingsData.theme_page, ink: settingsData.theme_ink, font: settingsData.theme_font } : { page: '#f3f5ef', ink: '#19332f', font: 'DM Sans' },
         equipmentItems: equipmentItemRows,
         equipmentLoans: equipmentLoanRows,
@@ -1238,7 +1238,7 @@ function renderAdmin() {
     }
     function historyRow(kind, item, sub) {
       const id = escapeHtml(item.id);
-      return `<div class="history-row"><div class="history-main"><div class="history-title">${escapeHtml(item.title)}</div><div class="history-sub">${escapeHtml(sub)}</div></div><div class="history-actions">${kind === 'notice' ? lineShareButton(item.title, true) : ''}<button class="secondary-button" type="button" data-action="history-edit" data-kind="${kind}" data-id="${id}">編集</button><button class="danger-button" type="button" data-action="history-delete" data-kind="${kind}" data-id="${id}">削除</button></div></div>`;
+      return `<div class="history-row"><div class="history-main"><div class="history-title">${escapeHtml(item.title)}</div><div class="history-sub">${escapeHtml(sub)}</div></div><div class="history-actions">${kind === 'notice' && !(item.recipient_ids && item.recipient_ids.length) ? lineShareButton(item.title, true) : ''}<button class="secondary-button" type="button" data-action="history-edit" data-kind="${kind}" data-id="${id}">編集</button><button class="danger-button" type="button" data-action="history-delete" data-kind="${kind}" data-id="${id}">削除</button></div></div>`;
     }
     function renderHistory() {
       if (!modalBackdrop.classList.contains('open')) return;
@@ -1263,7 +1263,7 @@ function renderAdmin() {
         : groupByDate(state.schedules, item => japanDateKey(item.starts_at));
       const list = groups.length
         ? groups.map(([key, items]) => `<div class="history-date">${escapeHtml(historyDateLabel(key))}</div>${items.map(item => isNotice
-            ? historyRow('notice', item, clipText(item.body, 60))
+            ? historyRow('notice', item, (item.recipient_ids && item.recipient_ids.length ? '🔒 個人あて：' + (item.recipient_ids.map(id => data.members.find(m => m.id === id)?.name).filter(Boolean).join('、') || '指定の部員') + ' ／ ' : '') + clipText(item.body, 60))
             : historyRow('schedule', item, [timeRangeLabel(item.starts_time_set === false ? '' : toJapanTime(item.starts_at), item.ends_at ? toJapanTime(item.ends_at) : ''), item.location].filter(Boolean).join(' · '))).join('')}`).join('')
         : `<div class="empty-state">${isNotice ? '全体連絡' : '練習予定'}の履歴はありません。</div>`;
       openModal('履歴', `${tabs}${list}`);
@@ -1273,7 +1273,7 @@ function renderAdmin() {
       historyState = { tab: 'notice', announcements: [], schedules: [], editing: null };
       openModal('履歴', '<div class="empty-state">読み込み中…</div>');
       const [announcements, schedules] = await Promise.all([
-        supabaseClient.from('announcements').select('id, title, body, created_at').eq('school_id', data.schoolId).order('created_at', { ascending: false }).limit(300),
+        supabaseClient.from('announcements').select('id, title, body, created_at, recipient_ids').eq('school_id', data.schoolId).order('created_at', { ascending: false }).limit(300),
         supabaseClient.from('schedules').select(HISTORY_SCHEDULE_COLUMNS).eq('school_id', data.schoolId).order('starts_at', { ascending: false }).limit(300)
       ]);
       historyState.announcements = checkedData(announcements);
@@ -1299,7 +1299,7 @@ function renderAdmin() {
       const title = value('historyTitle');
       if (!title) throw new Error('タイトルを入力してください。');
       if (kind === 'notice') {
-        const updated = checkedData(await supabaseClient.from('announcements').update({ title, body: value('historyBody') }).eq('id', id).eq('school_id', data.schoolId).select('id, title, body, created_at'));
+        const updated = checkedData(await supabaseClient.from('announcements').update({ title, body: value('historyBody') }).eq('id', id).eq('school_id', data.schoolId).select('id, title, body, created_at, recipient_ids'));
         if (!updated.length) throw new Error('保存できませんでした。すでに削除されているか、権限がありません。');
         historyState.announcements = historyState.announcements.map(row => row.id === id ? updated[0] : row);
       } else {
@@ -2101,7 +2101,7 @@ function renderAdmin() {
       const names = item.recipientIds.map(id => data.members.find(m => m.id === id)?.name).filter(Boolean);
       return `<div><span class="private-badge">個人あて：${escapeHtml(names.join('、') || '指定の部員')}</span></div>`;
     };
-    const noticeMenu = item => `<div class="notice-menu-wrap"><button type="button" class="notice-menu-button" data-action="notice-menu" aria-label="この連絡のメニュー" aria-haspopup="true">⋯</button><div class="notice-menu" hidden><button type="button" data-action="share-line" data-title="${escapeHtml(item.title)}">📲 LINEグループにも知らせる</button><button type="button" class="is-danger" data-action="notice-delete" data-id="${escapeHtml(item.id)}">🗑 この投稿を削除する</button></div></div>`;
+    const noticeMenu = item => `<div class="notice-menu-wrap"><button type="button" class="notice-menu-button" data-action="notice-menu" aria-label="この連絡のメニュー" aria-haspopup="true">⋯</button><div class="notice-menu" hidden>${item.recipientIds && item.recipientIds.length ? '' : `<button type="button" data-action="share-line" data-title="${escapeHtml(item.title)}">📲 LINEグループにも知らせる</button>`}<button type="button" class="is-danger" data-action="notice-delete" data-id="${escapeHtml(item.id)}">🗑 この投稿を削除する</button></div></div>`;
     const closeNoticeMenus = () => document.querySelectorAll('.notice-menu').forEach(menu => { menu.hidden = true; });
     function toggleNoticeMenu(button) {
       const menu = button.parentElement.querySelector('.notice-menu');
