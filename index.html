@@ -64,6 +64,19 @@
     .nav-item:hover { background: #f6f8f5; color: var(--ink); }
     .nav-item.active { background: var(--green-pale); color: var(--green); font-weight: 700; }
     .nav-icon { width: 18px; text-align: center; font-size: 16px; }
+    a.icon-button { display: inline-grid; place-items: center; text-decoration: none; color: inherit; }
+    a.nav-item { text-decoration: none; }
+    .guide-row { margin-top: 14px; text-align: center; font-size: 12px; }
+    .guide-link { color: var(--green, #2f6f5e); font-weight: 700; text-decoration: none; border-bottom: 1px solid currentColor; }
+    .create-tip { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; background: #eef6f1; border: 1px solid #cfe3d6; font-size: 12px; line-height: 1.7; }
+    .migrate p { margin: 0 0 12px; font-size: 13px; line-height: 1.8; }
+    .migrate-how { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fafbf8; }
+    .migrate-how summary { font-weight: 700; font-size: 13px; cursor: pointer; }
+    .migrate-how ol { margin: 10px 0 8px 18px; padding: 0; font-size: 12.5px; line-height: 1.8; }
+    .migrate-how a { font-size: 12px; font-weight: 700; }
+    .migrate-box { margin: 12px 0; padding: 12px; border-radius: 10px; background: #fff4e6; border: 1px solid #f1c96a; font-size: 12.5px; line-height: 1.8; }
+    .migrate-code { font-family: ui-monospace, monospace; font-weight: 700; letter-spacing: .08em; }
+    .migrate-actions { display: grid; gap: 8px; margin-top: 12px; }
     .nav-divider { height: 1px; background: var(--line); margin: 17px 7px; }
     .nav-badge { margin-left: auto; min-width: 20px; padding: 1px 6px; background: #fbe9e4; color: #b65743; border-radius: 99px; text-align: center; font-size: 10px; font-weight: 700; }
     .sidebar-bottom { margin-top: auto; flex-shrink: 0; }
@@ -430,6 +443,7 @@
       </nav>
       <div id="adminNav"></div>
       <div class="sidebar-bottom">
+        <a class="nav-item" href="https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link" target="_blank" rel="noopener noreferrer"><span class="nav-icon">ⓘ</span>使い方ガイド・お問い合わせ</a>
         <div class="storage-note"><span>◉</span><span id="clubStorageName">所属団体<br>部員の情報をひとつに管理</span></div>
         <div class="user-row"><div class="user-avatar" id="userAvatar">♪</div><div><div class="user-name" id="userName">読み込み中</div><div class="user-role" id="userRole">認証中</div></div><button class="user-menu" id="signOutButton" title="ログアウト" aria-label="ログアウト">↪</button></div>
       </div>
@@ -439,7 +453,7 @@
       <div class="demo-banner" id="demoBanner" hidden><span>デモ体験中（架空データ・保存されません）</span><button type="button" data-auth-action="demo-signup">登録して始める</button></div>
       <header class="topbar">
         <div class="top-left"><button class="icon-button mobile-menu" id="menuButton" aria-label="メニューを開く">☰</button><div class="crumb"><span id="crumbSchool">Tutti</span> / <strong id="crumbTitle">ホーム</strong></div></div>
-        <div class="top-actions"><span class="today-label" id="topDate"></span><button class="icon-button" id="installAppButton" title="アプリをインストール" aria-label="アプリをインストール" hidden>↓</button><div class="user-avatar" id="topUserAvatar" style="width:31px;height:31px;font-size:11px">♪</div></div>
+        <div class="top-actions"><span class="today-label" id="topDate"></span><a class="icon-button" href="https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link" target="_blank" rel="noopener noreferrer" title="使い方ガイド＆お問い合わせ" aria-label="使い方ガイド＆お問い合わせ">ⓘ</a><button class="icon-button" id="installAppButton" title="アプリをインストール" aria-label="アプリをインストール" hidden>↓</button><div class="user-avatar" id="topUserAvatar" style="width:31px;height:31px;font-size:11px">♪</div></div>
       </header>
       <section class="content" id="content"></section>
     </main>
@@ -790,6 +804,8 @@
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') showToast('Realtime接続を再試行しています');
       });
     }
+    const TUTTI_GUIDE_URL = "https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link";
+    const guideLinkMarkup = () => `<a class="guide-link" href="${TUTTI_GUIDE_URL}" target="_blank" rel="noopener noreferrer">📖 使い方ガイド＆お問い合わせ</a>`;
     function renderAuthGate() {
       const signedIn = Boolean(currentSession?.user);
       document.getElementById('authGate').hidden = false;
@@ -808,7 +824,7 @@
       }
       const signedInActions = '<button class="secondary-button" data-auth-action="sign-out">ログアウト</button>';
       const authForm = `<form id="authForm" class="field-grid">${signupFields}<div class="field full"><label for="authEmail">メールアドレス</label><input id="authEmail" name="email" type="email" autocomplete="email" required></div><div class="field full"><label for="authPassword">パスワード</label><input id="authPassword" name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}" minlength="6" required></div><div class="field full"><button class="primary-button" type="submit">${registering ? '登録する' : 'ログイン'}</button></div></form><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="toggle-mode">${registering ? 'ログイン画面に戻る' : '新規部員登録'}</button>${registering ? '' : '<button type="button" class="demo-button" data-auth-action="start-demo">▶　デモ画面を試す（登録不要）</button><p class="demo-hint">架空の部活データで、そのまま体験できます</p>'}`;
-      document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${signedIn ? signedInActions : authForm}<div class="auth-error" id="authError"></div></section>`;
+      document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${registering && signupType === 'create' ? '<div class="create-tip"><strong>はじめに：</strong>顧問の先生や代表者が、まず<strong>部活専用のGoogleアカウント（Gmailアドレス）</strong>を新しく取得し、そのアドレスで登録してください。登録後、ホーム画面下部の<strong>招待コード（リンク）</strong>をLINEグループ等に送れば、部員が参加できます。</div>' : ''}${signedIn ? signedInActions : authForm}<div class="auth-error" id="authError"></div>${signedIn ? '' : `<p class="guide-row">${guideLinkMarkup()}</p>`}</section>`;
     }
     function handleWorkspaceError(error) {
       console.error('Supabase workspace load failed', error);
@@ -816,6 +832,91 @@
       currentProfile = null;
       render();
     }
+    /* ===== 部活専用アカウントへの移行案内 ===== */
+    const migrationShown = new Set();
+    async function claimSchoolTransfer() {
+      if (demoActive) return null;
+      try {
+        const { data: result, error } = await realSupabaseClient.rpc('claim_school_transfer');
+        return error ? null : result;
+      } catch { return null; }
+    }
+    async function maybeShowMigrationNotice() {
+      if (demoActive || !data.isOwner || !data.schoolId || migrationShown.has(data.schoolId)) return;
+      try { if (sessionStorage.getItem('tutti.migrationLater.' + data.schoolId) === '1') return; } catch {}
+      try {
+        const { data: info, error } = await realSupabaseClient.rpc('get_migration_notice', { p_school_id: data.schoolId });
+        if (error || !info || !info.needed) return;
+        migrationShown.add(data.schoolId);
+        openMigrationModal(info);
+      } catch {}
+    }
+    function openMigrationModal(info) {
+      const pending = info.pending_email ? `<div class="migrate-box">移行の受付済み：<strong>${escapeHtml(info.pending_email)}</strong><br>新しいアカウントでの手続きがまだ完了していません。下の手順を新アカウントで行ってください。</div>` : '';
+      openModal('【重要】部活専用アカウントへの移行のお願い', `<div class="migrate">
+        <p>いつも『Tutti』をご利用いただきありがとうございます（<strong>来年3月末まで完全無料の試用期間中</strong>です！）。<br>安全な引き継ぎや管理のため、今後は「部活専用のGmailアドレス」での運用をお願いしております。</p>
+        ${pending}
+        <details class="migrate-how" open>
+          <summary>📧 部活専用Gmailアドレスの作り方</summary>
+          <ol>
+            <li>Googleの新規アカウント作成ページを開く</li>
+            <li>個人の名前ではなく、部活名がわかる名前（例：<code>〇〇高校吹奏楽部</code> や <code>school.brass@gmail.com</code> など）でアカウントを作成する</li>
+            <li>発行されたアドレスとパスワードを、代々引き継げるように部内で大切に保管する！</li>
+          </ol>
+          <a href="https://accounts.google.com/signup" target="_blank" rel="noopener noreferrer">Googleアカウント作成ページを開く ↗</a>
+        </details>
+        <form id="migrateForm" class="field-grid">
+          <div class="field full"><label for="migrateEmail">新しい部活専用メールアドレス</label><input id="migrateEmail" type="email" autocomplete="off" placeholder="school.brass@gmail.com" required></div>
+          <div class="field full"><button class="primary-button" type="submit">このアドレスへ移行する</button></div>
+        </form>
+        <div id="migrateResult"></div>
+        <div class="migrate-actions">
+          <button type="button" class="secondary-button" data-migrate="later">あとで（次回ログイン時にまた表示します）</button>
+          <button type="button" class="secondary-button" data-migrate="done">すでに部活専用アカウントで運用しています</button>
+        </div>
+      </div>`);
+    }
+    document.addEventListener('submit', async event => {
+      if (!event.target || event.target.id !== 'migrateForm') return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      const button = event.target.querySelector('button[type="submit"]');
+      const result = document.getElementById('migrateResult');
+      const email = document.getElementById('migrateEmail').value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { result.innerHTML = '<div class="migrate-box">メールアドレスの形式を確認してください。</div>'; return; }
+      if (email === (currentSession?.user?.email || '').toLowerCase()) { result.innerHTML = '<div class="migrate-box">今ログインしているアドレスとは別の、新しいアドレスを入力してください。</div>'; return; }
+      button.disabled = true;
+      try {
+        const { data: res, error } = await realSupabaseClient.rpc('request_owner_transfer', { p_school_id: data.schoolId, p_email: email });
+        if (error) throw error;
+        event.target.hidden = true;
+        if (res && res.status === 'transferred') {
+          result.innerHTML = `<div class="migrate-box"><strong>✅ 移行が完了しました。</strong><br><strong>${escapeHtml(email)}</strong> でログインすると、これまで通りの組織データ・設定でそのまま使えます。</div>`;
+        } else {
+          result.innerHTML = `<div class="migrate-box"><strong>✅ 移行を受け付けました。</strong> あと一歩です。<br>
+            ① 新しいアドレス <strong>${escapeHtml(email)}</strong> で Tutti を開き、「新規登録」→「既存の部活に参加する」を選ぶ<br>
+            ② 招待コード <span class="migrate-code">${escapeHtml(data.inviteCode || '')}</span> を入力して登録する<br>
+            ③ 登録後にログインすると、自動で組織アカウント（管理者）が引き継がれます。</div>`;
+        }
+      } catch (error) {
+        const message = String(error?.message || '');
+        result.innerHTML = `<div class="migrate-box">${message.includes('same account') ? '今ログインしているアドレスとは別のアドレスを入力してください。' : message.includes('invalid email') ? 'メールアドレスの形式を確認してください。' : message.includes('not allowed') ? 'この操作は組織アカウントでのみ行えます。' : '移行の受付に失敗しました。（SQLの設定が済んでいるか確認してください）'}</div>`;
+        button.disabled = false;
+      }
+    }, true);
+    document.addEventListener('click', async event => {
+      const target = event.target.closest && event.target.closest('[data-migrate]');
+      if (!target) return;
+      if (target.dataset.migrate === 'later') {
+        try { sessionStorage.setItem('tutti.migrationLater.' + data.schoolId, '1'); } catch {}
+        closeModal();
+      } else if (target.dataset.migrate === 'done') {
+        try {
+          const { error } = await realSupabaseClient.rpc('acknowledge_dedicated_account', { p_school_id: data.schoolId });
+          if (error) throw error;
+          closeModal(); showToast('ありがとうございます。今後この案内は表示されません');
+        } catch { showToast('保存に失敗しました。時間をおいて再度お試しください'); }
+      }
+    });
     async function applySession(session) {
       currentSession = session;
       if (realtimeChannel) { supabaseClient.removeChannel(realtimeChannel); realtimeChannel = null; }
@@ -823,6 +924,7 @@
       loadSequence++;
       data = emptyWorkspace();
       if (!session?.user) {
+        migrationShown.clear();
         authMode = 'signin';
         authMessage = '';
         render();
@@ -830,7 +932,10 @@
       }
       authMessage = '所属団体のデータを読み込んでいます。';
       render();
+      const claimed = await claimSchoolTransfer();
       try { await loadWorkspace(session.user); } catch (error) { handleWorkspaceError(error); }
+      if (claimed && claimed.status === 'claimed') showToast('部活専用アカウントへの移行が完了しました');
+      maybeShowMigrationNotice();
     }
     const setActiveNav = page => {
       document.querySelectorAll('.nav-item[data-page]').forEach(item => item.classList.toggle('active', item.dataset.page === page));
