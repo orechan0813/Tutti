@@ -1466,7 +1466,7 @@ function renderAdmin() {
     }
     function openSongModal(song = null) {
       const editing = Boolean(song);
-      openModal(editing?'曲を編集':'ライブラリに曲を追加', `<form id="songForm" class="field-grid"><div class="field full"><label for="songTitle">曲名</label><input id="songTitle" required value="${escapeHtml(song?.title||'')}" placeholder="例：宝島"></div><div class="field full"><label for="songByline">作曲・編曲者</label><input id="songByline" required value="${escapeHtml(song?.byline||'')}" placeholder="作曲者 / 編曲者"></div><div class="field full"><label for="songSort">並び替え用の読み（ローマ字）</label><input id="songSort" value="${escapeHtml(song?.sortKey||'')}" placeholder="例：Takarajima"></div><div class="field full"><label for="songDrive">Google Driveの楽譜URL</label><input id="songDrive" type="url" value="${escapeHtml(song?.drive||'')}" placeholder="https://drive.google.com/..."></div><div class="field full"><label for="songYoutube">YouTube参考音源URL</label><input id="songYoutube" type="url" value="${escapeHtml(song?.youtube||'')}" placeholder="https://www.youtube.com/..."></div><div class="field full"><label for="songAudio">音源ファイル ${song?.audioKey?'（新しいファイルを選ぶと差し替え）':''}</label><input id="songAudio" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg"></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">保存</button></div></div></form>`);
+      openModal(editing?'曲を編集':'ライブラリに曲を追加', `<form id="songForm" class="field-grid"><div class="field full"><label for="songTitle">曲名</label><input id="songTitle" required value="${escapeHtml(song?.title||'')}" placeholder="例：宝島"></div><div class="field full"><label for="songByline">作曲・編曲者</label><input id="songByline" required value="${escapeHtml(song?.byline||'')}" placeholder="作曲者 / 編曲者"></div><div class="field full"><label for="songSort">並び替え用の読み（ローマ字）</label><input id="songSort" value="${escapeHtml(song?.sortKey||'')}" placeholder="例：Takarajima"></div><div class="field full"><label for="songDrive">Google Driveの楽譜URL</label><input id="songDrive" type="url" value="${escapeHtml(song?.drive||'')}" placeholder="https://drive.google.com/..."></div><div class="field full"><label for="songYoutube">YouTube参考音源URL</label><input id="songYoutube" type="url" value="${escapeHtml(song?.youtube||'')}" placeholder="https://www.youtube.com/..."></div><div class="field full"><label>音源ファイルのアップロード</label><div class="panel-note" style="margin-top:6px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;">サーバー強化中のため現在準備中です（リンク共有をご利用ください）</div></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">保存</button></div></div></form>`);
     }
     function openMemberModal(member) {
       openModal('部員情報を編集', `<form id="memberForm" data-id="${escapeHtml(member.id)}" class="field-grid"><div class="field full"><label for="memberName">氏名</label><input id="memberName" required value="${escapeHtml(member.name)}"></div><div class="field"><label for="memberGrade">現在の学年</label><select id="memberGrade"><option value="" ${member.grade ? '' : 'selected'}>未設定</option><option value="1" ${member.grade===1?'selected':''}>1年生</option><option value="2" ${member.grade===2?'selected':''}>2年生</option><option value="3" ${member.grade===3?'selected':''}>3年生</option></select></div><div class="field"><label for="memberPart">パート</label><input id="memberPart" value="${escapeHtml(member.part||'')}" placeholder="例：Alto Sax / Piano"></div><div class="field full"><div class="panel-note">学年を変更すると、今日を新しい進級基準日にします。</div><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">変更を保存</button></div></div></form>`);
@@ -1972,7 +1972,7 @@ function renderAdmin() {
           return;
         }
         if(form.id==='songForm') {
-          const file=document.getElementById('songAudio').files[0];
+          const file=null; /* audio-upload-disabled */
           const existingId=form.dataset.id;
           const songRow={title:document.getElementById('songTitle').value.trim(),sort_reading:document.getElementById('songSort').value.trim()||document.getElementById('songTitle').value.trim(),composer:document.getElementById('songByline').value.trim(),arranger:null,drive_url:document.getElementById('songDrive').value.trim()||null,youtube_url:document.getElementById('songYoutube').value.trim()||null};
           let songId=existingId;
@@ -1996,6 +1996,10 @@ function renderAdmin() {
                 if(form.id==='noticeForm') {
           const fileInput = document.getElementById('noticeFile');
           const file = fileInput ? fileInput.files[0] : null;
+          if (file && (/^audio\//i.test(file.type) || /\.(mp3|m4a|wav|ogg|aac|flac|opus|wma|aiff?)$/i.test(file.name))) {
+            showToast('サーバー強化中のため現在準備中です（リンク共有をご利用ください）');
+            return;
+          }
           let bodyText = document.getElementById('noticeBody').value.trim();
           const titleText = document.getElementById('noticeTitle').value.trim();
 
