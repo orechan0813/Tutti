@@ -273,6 +273,9 @@
     .sched-picker-actions { display: flex; justify-content: space-between; gap: 8px; }
     .practice-card:after { pointer-events: none; }
     .practice-card + .practice-card { margin-top: 12px; }
+    .cal-add { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .cal-add button, .cal-add a { appearance: none; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer; line-height: 1.4; }
+    .cal-add button:hover, .cal-add a:hover { background: rgba(255,255,255,.24); }
     .practice-detail { position: relative; margin-top: 12px; color: #d8e8e0; font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
     .timetable { position: relative; display: grid; gap: 8px; margin-top: 14px; }
     .menu-card { display: flex; align-items: baseline; gap: 12px; padding: 10px 13px; border-radius: 10px; background: rgba(255,255,255,.12); }
@@ -1555,13 +1558,111 @@ function renderAdmin() {
       });
       return { p_id: fields.id || null, p_school_id: data.schoolId, p_title: fields.title, p_location: fields.place, p_content: fields.detail, p_date: fields.date, p_start: draft.start, p_end: draft.end, p_items: items };
     }
+    /* ===== カレンダー連携（.icsダウンロード / Googleカレンダーに追加） ===== */
+    const calPad = n => String(n).padStart(2, '0');
+    const calKey = event => event.id || `${event.date}|${event.time}|${event.title}`;
+    // 予定の日時を、日本時間のまま「開始・終了」に変換する（時刻なしは終日、終了なしは1時間）
+    function calEventRange(event) {
+      const [y, m, d] = String(event.date).split('-').map(Number);
+      const startMatch = /(\d{1,2}):(\d{2})/.exec(event.time || '');
+      if (!startMatch) {
+        const next = new Date(Date.UTC(y, m - 1, d + 1));
+        return { allDay: true, start: `${y}${calPad(m)}${calPad(d)}`, end: `${next.getUTCFullYear()}${calPad(next.getUTCMonth() + 1)}${calPad(next.getUTCDate())}` };
+      }
+      const startMs = Date.UTC(y, m - 1, d, Number(startMatch[1]), Number(startMatch[2]));
+      let endMs = startMs + 60 * 60 * 1000;
+      const endMatch = /(\d{1,2}):(\d{2})/.exec(event.endTime || '');
+      if (endMatch) {
+        const candidate = Date.UTC(y, m - 1, d, Number(endMatch[1]), Number(endMatch[2]));
+        if (candidate > startMs) endMs = candidate;
+      }
+      const stamp = ms => { const t = new Date(ms); return `${t.getUTCFullYear()}${calPad(t.getUTCMonth() + 1)}${calPad(t.getUTCDate())}T${calPad(t.getUTCHours())}${calPad(t.getUTCMinutes())}00`; };
+      const JST = 9 * 60 * 60 * 1000;
+      return { allDay: false, start: stamp(startMs), end: stamp(endMs), startUtc: stamp(startMs - JST) + 'Z', endUtc: stamp(endMs - JST) + 'Z' };
+    }
+    function calEventDescription(event) {
+      const lines = [];
+      if (event.detail) lines.push(event.detail);
+      const menus = (event.items || []).map(item => `${[item.start, item.end].filter(Boolean).join('–')} ${item.title}`.trim());
+      if (menus.length) lines.push('', '【タイムテーブル】', ...menus);
+      return lines.join('\n');
+    }
+    function calEscape(text) {
+      return String(text || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    }
+    // iCalendarの決まり（1行75バイトまで）に合わせて折り返す。日本語はバイト数で数える
+    function calFold(line) {
+      const encoder = new TextEncoder();
+      const out = []; let current = '', bytes = 0;
+      for (const ch of line) {
+        const size = encoder.encode(ch).length;
+        if (bytes + size > 73) { out.push(current); current = ' ' + ch; bytes = 1 + size; }
+        else { current += ch; bytes += size; }
+      }
+      out.push(current);
+      return out.join('\r\n');
+    }
+    function buildEventIcs(event) {
+      const range = calEventRange(event);
+      const now = new Date();
+      const dtstamp = `${now.getUTCFullYear()}${calPad(now.getUTCMonth() + 1)}${calPad(now.getUTCDate())}T${calPad(now.getUTCHours())}${calPad(now.getUTCMinutes())}${calPad(now.getUTCSeconds())}Z`;
+      const lines = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Tutti//Practice Schedule//JA', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        `UID:${calKey(event).replace(/[^A-Za-z0-9-]/g, '')}-${range.start}@tutti`,
+        `DTSTAMP:${dtstamp}`,
+        range.allDay ? `DTSTART;VALUE=DATE:${range.start}` : `DTSTART:${range.startUtc}`,
+        range.allDay ? `DTEND;VALUE=DATE:${range.end}` : `DTEND:${range.endUtc}`,
+        `SUMMARY:${calEscape(event.title)}`
+      ];
+      if (event.place) lines.push(`LOCATION:${calEscape(event.place)}`);
+      const description = calEventDescription(event);
+      if (description) lines.push(`DESCRIPTION:${calEscape(description)}`);
+      lines.push('END:VEVENT', 'END:VCALENDAR');
+      return lines.map(calFold).join('\r\n') + '\r\n';
+    }
+    function downloadEventIcs(event) {
+      const blob = new Blob([buildEventIcs(event)], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const safeTitle = String(event.title || 'event').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+      link.href = url; link.download = `tutti-${event.date}-${safeTitle}.ics`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+    function googleCalendarUrl(event) {
+      const range = calEventRange(event);
+      const query = [
+        'action=TEMPLATE',
+        `text=${encodeURIComponent(event.title || '')}`,
+        `dates=${range.start}/${range.end}`,
+        `details=${encodeURIComponent(calEventDescription(event))}`,
+        `location=${encodeURIComponent(event.place || '')}`,
+        'ctz=Asia%2FTokyo'
+      ];
+      return `https://calendar.google.com/calendar/render?${query.join('&')}`;
+    }
+    function calendarAddMarkup(event) {
+      if (!event || !event.date) return '';
+      try {
+        return `<div class="cal-add"><button type="button" data-cal-ics="${escapeHtml(calKey(event))}">📥 .icsをダウンロード</button><a href="${escapeHtml(googleCalendarUrl(event))}" target="_blank" rel="noopener noreferrer">📅 Googleカレンダーに追加</a></div>`;
+      } catch { return ''; }
+    }
+    document.addEventListener('click', event => {
+      const button = event.target.closest && event.target.closest('[data-cal-ics]');
+      if (!button) return;
+      const found = data.events.find(item => calKey(item) === button.dataset.calIcs);
+      if (!found) { showToast('予定が見つかりませんでした'); return; }
+      downloadEventIcs(found);
+      showToast('カレンダー用ファイル（.ics）をダウンロードしました');
+    });
     function practiceCardMarkup(event, options = {}) {
       const range = timeRangeLabel(event.time, event.endTime);
       const menus = (event.items || []).map(item => {
         const itemRange = timeRangeLabel(item.start, item.end);
         return `<div class="menu-card">${itemRange ? `<div class="menu-card-time">${escapeHtml(itemRange)}</div>` : ''}<div class="menu-card-title">${escapeHtml(item.title)}</div></div>`;
       }).join('');
-      return `<div class="practice-card">${options.closeId ? `<button type="button" class="practice-close" data-action="toggle-event" data-id="${escapeHtml(options.closeId)}">閉じる</button>` : ''}<div class="practice-date">${escapeHtml(dateLabel(event.date))}</div><div class="practice-title">${escapeHtml(event.title)}</div><div class="practice-meta">${range ? `<span>◷ ${escapeHtml(range)}</span>` : ''}${event.place ? `<span>⌖ ${escapeHtml(event.place)}</span>` : ''}</div>${event.detail ? `<div class="practice-detail">${escapeHtml(event.detail)}</div>` : ''}${menus ? `<div class="timetable">${menus}</div>` : ''}</div>`;
+      return `<div class="practice-card">${options.closeId ? `<button type="button" class="practice-close" data-action="toggle-event" data-id="${escapeHtml(options.closeId)}">閉じる</button>` : ''}<div class="practice-date">${escapeHtml(dateLabel(event.date))}</div><div class="practice-title">${escapeHtml(event.title)}</div><div class="practice-meta">${range ? `<span>◷ ${escapeHtml(range)}</span>` : ''}${event.place ? `<span>⌖ ${escapeHtml(event.place)}</span>` : ''}</div>${event.detail ? `<div class="practice-detail">${escapeHtml(event.detail)}</div>` : ''}${menus ? `<div class="timetable">${menus}</div>` : ''}${calendarAddMarkup(event)}</div>`;
     }
     async function readScheduleRows(schoolId) {
       const columns = 'id, title, content, starts_at, ends_at, location';
