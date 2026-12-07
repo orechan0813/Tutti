@@ -75,6 +75,16 @@ CREATE TABLE IF NOT EXISTS public.school_memberships (
   CONSTRAINT school_memberships_name_not_blank CHECK (length(trim(full_name)) > 0)
 );
 
+CREATE TABLE IF NOT EXISTS public.account_deletion_feedback (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reason text NOT NULL CHECK (reason IN (
+    'missing_features', 'difficult_to_use', 'infrequent_use',
+    'switched_service', 'organization_closed', 'other'
+  )),
+  details text NOT NULL DEFAULT '' CHECK (length(details) <= 1000),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 INSERT INTO public.school_memberships (user_id, school_id, full_name, part, grade, grade_as_of, is_admin)
 SELECT id, school_id, full_name, part, grade, grade_as_of, is_admin
 FROM public.profiles
@@ -381,6 +391,9 @@ ALTER TABLE public.songs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.announcements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.club_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.equipment ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.account_deletion_feedback ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.account_deletion_feedback FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, DELETE ON TABLE public.account_deletion_feedback TO service_role;
 
 DROP POLICY IF EXISTS school_memberships_read_group ON public.school_memberships;
 CREATE POLICY school_memberships_read_group ON public.school_memberships

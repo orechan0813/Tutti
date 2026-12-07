@@ -45,6 +45,82 @@ Deno.serve(async (request) => {
   const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  if (action === "delete-own-account") {
+    const schoolId = typeof body.schoolId === "string" ? body.schoolId : "";
+    const reason = typeof body.reason === "string" ? body.reason : "";
+    const details = body.details === undefined ? "" : body.details;
+    const confirmName = typeof body.confirmName === "string" ? body.confirmName : "";
+    const validReasons = [
+      "missing_features",
+      "difficult_to_use",
+      "infrequent_use",
+      "switched_service",
+      "organization_closed",
+      "other",
+    ];
+    if (!schoolId) return jsonResponse({ error: "schoolId is required" }, 400);
+    if (!validReasons.includes(reason)) return jsonResponse({ error: "退会理由を選択してください。" }, 400);
+    if (typeof details !== "string" || details.length > 1000) {
+      return jsonResponse({ error: "補足は1000文字以内で入力してください。" }, 400);
+    }
+
+    const { data: memberships, error: membershipsError } = await serviceClient
+      .from("school_memberships")
+      .select("school_id, full_name, is_admin")
+      .eq("user_id", authData.user.id);
+    if (membershipsError) {
+      console.error("Could not load memberships for account deletion.", membershipsError);
+      return jsonResponse({ error: "所属団体を確認できませんでした。" }, 500);
+    }
+    const userMemberships = memberships || [];
+    const activeMembership = userMemberships.find((membership) => membership.school_id === schoolId);
+    if (!activeMembership?.is_admin) {
+      return jsonResponse({ error: "管理者権限のある団体から削除手続きを行ってください。" }, 403);
+    }
+    if (confirmName !== activeMembership.full_name) {
+      return jsonResponse({ error: "確認のため入力された氏名が一致しません。" }, 400);
+    }
+
+    const schoolIds = userMemberships.map((membership) => membership.school_id);
+    const { data: adminMemberships, error: adminsError } = await serviceClient
+      .from("school_memberships")
+      .select("user_id, school_id")
+      .in("school_id", schoolIds)
+      .eq("is_admin", true);
+    if (adminsError) {
+      console.error("Could not verify remaining administrators before account deletion.", adminsError);
+      return jsonResponse({ error: "各団体の管理者を確認できませんでした。" }, 500);
+    }
+    const adminCounts = new Map<string, number>();
+    for (const membership of adminMemberships || []) {
+      adminCounts.set(membership.school_id, (adminCounts.get(membership.school_id) || 0) + 1);
+    }
+    if (userMemberships.some((membership) => membership.is_admin && (adminCounts.get(membership.school_id) || 0) < 2)) {
+      return jsonResponse({ error: "管理者があなた一人の団体があります。別の管理者を設定してから削除してください。" }, 409);
+    }
+
+    const { data: feedback, error: feedbackError } = await serviceClient
+      .from("account_deletion_feedback")
+      .insert({ reason, details: details.trim() })
+      .select("id")
+      .single();
+    if (feedbackError || !feedback) {
+      if (feedbackError) console.error("Could not save account deletion feedback.", feedbackError);
+      return jsonResponse({ error: "退会理由を保存できなかったため、アカウントを削除できませんでした。" }, 500);
+    }
+
+    const { error: deleteError } = await serviceClient.auth.admin.deleteUser(authData.user.id);
+    if (deleteError) {
+      console.error("Could not delete the authenticated account.", deleteError);
+      const { error: feedbackCleanupError } = await serviceClient
+        .from("account_deletion_feedback")
+        .delete()
+        .eq("id", feedback.id);
+      if (feedbackCleanupError) console.error("Could not remove feedback for a failed account deletion.", feedbackCleanupError);
+      return jsonResponse({ error: "アカウントを削除できませんでした。時間をおいて再度お試しください。" }, 500);
+    }
+    return jsonResponse({ ok: true });
+  }
   if (action === "update-self") {
     const schoolId = typeof body.schoolId === "string" ? body.schoolId : "";
     if (!schoolId) return jsonResponse({ error: "schoolId is required" }, 400);
