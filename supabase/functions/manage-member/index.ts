@@ -41,11 +41,60 @@ Deno.serve(async (request) => {
 
   const action = body.action;
   const targetUserId = typeof body.targetUserId === "string" ? body.targetUserId : "";
-  if (!targetUserId) return jsonResponse({ error: "targetUserId is required" }, 400);
 
   const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  if (action === "update-self") {
+    const schoolId = typeof body.schoolId === "string" ? body.schoolId : "";
+    if (!schoolId) return jsonResponse({ error: "schoolId is required" }, 400);
+    const { data: membership, error: membershipError } = await serviceClient
+      .from("school_memberships")
+      .select("user_id, school_id")
+      .eq("user_id", authData.user.id)
+      .eq("school_id", schoolId)
+      .maybeSingle();
+    if (membershipError) {
+      console.error("Could not load the acting member profile.", membershipError);
+      return jsonResponse({ error: "Could not load profile" }, 500);
+    }
+    if (!membership) return jsonResponse({ error: "Profile not found" }, 404);
+
+    const updates: Record<string, unknown> = {};
+    if (typeof body.fullName === "string") {
+      const fullName = body.fullName.trim();
+      if (!fullName) return jsonResponse({ error: "Name is required" }, 400);
+      updates.full_name = fullName;
+    }
+    if (typeof body.part === "string") updates.part = body.part.trim() || null;
+    if (Object.hasOwn(body, "grade")) {
+      const grade = body.grade === null || body.grade === "" ? null : Number(body.grade);
+      if (grade !== null && (!Number.isInteger(grade) || grade < 1 || grade > 3)) {
+        return jsonResponse({ error: "Grade must be between 1 and 3" }, 400);
+      }
+      updates.grade = grade;
+      updates.grade_as_of = grade === null ? null : new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Asia/Tokyo",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+    }
+    if (!Object.keys(updates).length) return jsonResponse({ error: "No profile changes provided" }, 400);
+
+    const { error } = await serviceClient
+      .from("school_memberships")
+      .update(updates)
+      .eq("user_id", authData.user.id)
+      .eq("school_id", schoolId);
+    if (error) {
+      console.error("Could not update the acting member profile.", error);
+      return jsonResponse({ error: "Could not update profile" }, 500);
+    }
+    return jsonResponse({ ok: true });
+  }
+  if (!targetUserId) return jsonResponse({ error: "targetUserId is required" }, 400);
+
   // A user can belong to several organizations, so the acting organization must be
   // identified explicitly. Older clients that omit schoolId still work when the
   // user belongs to exactly one organization.

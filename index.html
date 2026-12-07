@@ -44,30 +44,7 @@
     button, input, select, textarea { font: inherit; }
     button { color: inherit; }
     .app { min-height: 100vh; }
-    .sidebar { width: 252px; position: fixed; inset: 0 auto 0 0; padding: 27px 18px 20px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; z-index: 20; transition: transform .24s ease; }
-    .brand { display: flex; align-items: center; gap: 11px; padding: 0 11px 26px; }
-    .brand-mark { width: 36px; height: 36px; display: grid; place-items: center; background: var(--green); color: #fff; border-radius: 12px; font-size: 19px; font-weight: 800; }
-    .brand-name { font-family: "DM Sans", sans-serif; font-size: 23px; line-height: 1; font-weight: 700; letter-spacing: 0; }
-    .brand-caption { color: var(--muted); font-size: 10px; margin-top: 4px; }
-    .club-switch { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfa; text-align: left; cursor: pointer; margin-bottom: 25px; flex-shrink: 0; }
-    .club-avatar { flex: 0 0 34px; height: 34px; border-radius: 9px; background: #f9e3da; color: #b75542; display: grid; place-items: center; font-weight: 700; }
-    .club-name { font-weight: 700; font-size: 12px; }
-    .club-school { color: var(--muted); font-size: 11px; }
-    .club-arrow { margin-left: auto; color: var(--muted); }
-    .group-picker { display: grid; gap: 7px; }
-    .group-picker-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
-    .group-picker-item.active { border-color: #93b8a4; background: var(--green-pale); }
-    .group-picker-item span:last-child { min-width: 0; }
-    .nav-label { padding: 0 12px 8px; color: #9aa39d; font-size: 10px; font-weight: 700; letter-spacing: .08em; }
-    .nav-list { display: grid; gap: 4px; flex: 0 0 auto; }
-    .nav-item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-decoration: none; border: 0; border-radius: 8px; background: transparent; color: #65726b; text-align: left; cursor: pointer; font-size: 13px; }
-    .nav-item:hover { background: #f6f8f5; color: var(--ink); }
-    .nav-item.active { background: var(--green-pale); color: var(--green); font-weight: 700; }
-    .nav-icon { width: 18px; text-align: center; font-size: 16px; }
     a.icon-button { display: inline-grid; place-items: center; text-decoration: none; color: inherit; }
-    a.nav-item { text-decoration: none; }
-    .guide-row { margin-top: 14px; text-align: center; font-size: 12px; }
-    .guide-link { color: var(--green, #2f6f5e); font-weight: 700; text-decoration: none; border-bottom: 1px solid currentColor; }
     .create-tip { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; background: #eef6f1; border: 1px solid #cfe3d6; font-size: 12px; line-height: 1.7; }
     .migrate p { margin: 0 0 12px; font-size: 13px; line-height: 1.8; }
     .migrate-how { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fafbf8; }
@@ -77,16 +54,9 @@
     .migrate-box { margin: 12px 0; padding: 12px; border-radius: 10px; background: #fff4e6; border: 1px solid #f1c96a; font-size: 12.5px; line-height: 1.8; }
     .migrate-code { font-family: ui-monospace, monospace; font-weight: 700; letter-spacing: .08em; }
     .migrate-actions { display: grid; gap: 8px; margin-top: 12px; }
-    .nav-divider { height: 1px; background: var(--line); margin: 17px 7px; }
     .nav-badge { margin-left: auto; min-width: 20px; padding: 1px 6px; background: #fbe9e4; color: #b65743; border-radius: 99px; text-align: center; font-size: 10px; font-weight: 700; }
-    .sidebar-bottom { margin-top: auto; flex-shrink: 0; }
-    .storage-note { display: flex; gap: 9px; align-items: flex-start; margin: 0 5px 16px; padding: 11px; background: #f7f8f5; border-radius: 8px; color: var(--muted); font-size: 10px; }
-    .user-row { display: flex; align-items: center; gap: 10px; padding: 12px 8px 0; border-top: 1px solid var(--line); }
     .user-avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #f5d6c9; color: #784b3d; font-weight: 700; }
-    .user-name { font-size: 12px; font-weight: 700; }
-    .user-role { color: var(--muted); font-size: 10px; }
-    .user-menu { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 18px; }
-    .main { min-height: 100vh; margin-left: 252px; }
+    .main { min-height: 100vh; }
     .topbar { height: 74px; padding: 0 38px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.82); }
     .crumb { color: var(--muted); font-size: 12px; }
     .crumb strong { color: var(--ink); font-weight: 600; }
@@ -94,8 +64,22 @@
     .today-label { color: var(--muted); font-size: 12px; }
     .icon-button { width: 36px; height: 36px; border: 1px solid var(--line); background: #fff; border-radius: 9px; cursor: pointer; }
     .icon-button:hover { border-color: #b4c8bd; }
-    .mobile-menu { display: none; }
-    .content { width: min(1180px, 100%); margin: 0 auto; padding: 31px 38px 55px; }
+    .content { width: min(1180px, 100%); margin: 0 auto; padding: 31px 38px 120px; }
+    .bottom-nav { position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; min-height: 74px; padding: 6px max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-top: 1px solid var(--line); background: rgba(255,255,255,.97); box-shadow: 0 -6px 22px rgba(37,61,51,.07); }
+    .bottom-nav-item { position: relative; min-width: 0; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 3px 2px; border: 0; border-radius: 10px; background: transparent; color: #78837c; cursor: pointer; font-size: 10px; font-weight: 600; line-height: 1.2; }
+    .bottom-nav-item.active { color: var(--green); }
+    .bottom-nav-icon { width: 23px; height: 23px; display: grid; place-items: center; }
+    .bottom-nav-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .bottom-nav-contact { min-height: 66px; gap: 4px; color: var(--green); }
+    .bottom-nav-contact .bottom-nav-icon { width: 48px; height: 48px; margin-top: -22px; border: 4px solid #fff; border-radius: 50%; background: var(--green); color: #fff; box-shadow: 0 4px 12px rgba(31,83,68,.22); }
+    .bottom-nav-contact .bottom-nav-icon svg { width: 25px; height: 25px; stroke-width: 2.5; }
+    .bottom-nav-badge { position: absolute; top: 4px; right: calc(50% - 23px); min-width: 17px; height: 17px; display: grid; place-items: center; padding: 0 4px; border: 2px solid #fff; border-radius: 99px; background: #e97962; color: #fff; font-size: 9px; font-weight: 700; }
+    .bottom-nav-badge[hidden] { display: none; }
+    .nav-divider { height: 1px; margin: 17px 7px; background: var(--line); }
+    .group-picker { display: grid; gap: 7px; }
+    .group-picker-item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
+    .group-picker-item.active { border-color: #93b8a4; background: var(--green-pale); }
+    .club-avatar { flex: 0 0 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: #f9e3da; color: #b75542; font-weight: 700; }
     .welcome-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
     .eyebrow { color: var(--green); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
     h1 { margin: 4px 0 0; font-size: 25px; line-height: 1.35; letter-spacing: 0; }
@@ -228,6 +212,20 @@
     .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(20, 38, 32, .42); }
     .modal-backdrop.open { display: flex; }
     .modal { width: min(520px, 100%); max-height: min(90vh, 760px); overflow: auto; background: white; border-radius: 12px; box-shadow: 0 25px 80px rgba(14,32,25,.22); animation: rise .2s ease-out; }
+    .modal-backdrop.bottom-sheet-open { align-items: flex-end; padding: 0; }
+    .bottom-sheet-open .modal { width: min(560px, 100%); max-height: min(82vh, 680px); border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-rise .24s ease-out; }
+    .bottom-sheet-open .modal-head { padding-top: 20px; }
+    @keyframes sheet-rise { from { opacity: .8; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
+    .contact-options { display: grid; gap: 10px; }
+    .contact-option { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 12px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; background: #fff; text-align: left; cursor: pointer; }
+    .contact-option:hover { border-color: #b4c8bd; background: #fbfcfa; }
+    .contact-option-icon { width: 38px; height: 38px; display: grid; place-items: center; flex: 0 0 38px; border-radius: 10px; background: var(--green-pale); color: var(--green); font-size: 18px; }
+    .settings-list { display: grid; gap: 10px; }
+    .settings-action { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+    .settings-action:hover { border-color: #b4c8bd; background: #fbfcfa; }
+    .settings-action-main { flex: 1; min-width: 0; }
+    .settings-action-title { font-size: 13px; font-weight: 700; }
+    .settings-action-note { margin-top: 2px; color: var(--muted); font-size: 11px; }
     @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 17px 20px; border-bottom: 1px solid var(--line); }
     .modal-title { font-size: 15px; font-weight: 700; }
@@ -290,20 +288,21 @@
     .equip-loan { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #edf0ec; }
     .equip-loan .person-info { flex: 1; }
     .equip-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-    .toast { position: fixed; right: 24px; bottom: 24px; z-index: 80; max-width: min(370px, calc(100vw - 32px)); padding: 12px 16px; background: #1d3831; color: white; border-radius: 8px; box-shadow: var(--shadow); font-size: 12px; opacity: 0; transform: translateY(8px); pointer-events: none; transition: .2s ease; }
+    .toast { position: fixed; right: 24px; bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 80; max-width: min(370px, calc(100vw - 32px)); padding: 12px 16px; background: #1d3831; color: white; border-radius: 8px; box-shadow: var(--shadow); font-size: 12px; opacity: 0; transform: translateY(8px); pointer-events: none; transition: .2s ease; }
     .toast.show { opacity: 1; transform: translateY(0); }
 
-    .a2hs-banner { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 70; display: flex; align-items: flex-start; gap: 10px; max-width: 520px; margin: 0 auto; padding: 12px 10px 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 35px rgba(37, 61, 51, .22); font-size: 12px; font-weight: 600; line-height: 1.6; }
+    .a2hs-banner { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 70; display: flex; align-items: flex-start; gap: 10px; max-width: 520px; margin: 0 auto; padding: 12px 10px 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 35px rgba(37, 61, 51, .22); font-size: 12px; font-weight: 600; line-height: 1.6; }
     .a2hs-banner[hidden] { display: none; }
     .a2hs-text { flex: 1; min-width: 0; }
     .a2hs-install { margin-top: 8px; min-height: 30px; padding: 0 14px; border: 0; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .a2hs-install[hidden] { display: none; }
     .a2hs-close { flex-shrink: 0; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; opacity: .75; }
     .a2hs-close:hover { opacity: 1; }
-    body.has-a2hs .toast { bottom: 130px; }
-    body.has-a2hs.has-player .toast { bottom: 210px; }
-    body.has-player .a2hs-banner { bottom: 96px; }
-    body.has-a2hs #content { padding-bottom: 110px; }
+    body.has-a2hs .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
+    body.has-a2hs.has-player .toast { bottom: calc(270px + env(safe-area-inset-bottom)); }
+    body.has-player .toast { bottom: calc(180px + env(safe-area-inset-bottom)); }
+    body.has-player .a2hs-banner { bottom: calc(245px + env(safe-area-inset-bottom)); }
+    body.has-a2hs #content { padding-bottom: 150px; }
     .line-share-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: #06c755; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
     .line-share-button:hover { filter: brightness(.95); }
     .line-share-button.compact { min-height: 30px; padding: 0 10px; font-size: 11px; }
@@ -371,24 +370,15 @@
     .auth-mode-option { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfa; }
     .auth-mode-option input { margin-top: 3px; }
     .invite-code { font-size: 20px; font-weight: 700; letter-spacing: .12em; }
-    .drawer-scrim { display: none; }
     @media (max-width: 1050px) {
-      .sidebar { width: 226px; }
-      .main { margin-left: 226px; }
       .content { padding-right: 25px; padding-left: 25px; }
       .topbar { padding: 0 25px; }
       .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 760px) {
-      .sidebar { width: min(300px, 86vw); transform: translateX(-100%); box-shadow: none; }
-      .sidebar.open { transform: translateX(0); box-shadow: 20px 0 50px rgba(24,46,36,.12); }
-      .drawer-scrim.open { display: block; position: fixed; inset: 0; z-index: 19; background: rgba(21,37,31,.32); }
-      .main { margin-left: 0; }
       .topbar { height: 62px; padding: 0 16px; }
-      .mobile-menu { display: inline-grid; place-items: center; margin-right: 9px; }
-      .top-left { display: flex; align-items: center; }
       .today-label { display: none; }
-      .content { padding: 23px 15px 38px; }
+      .content { padding: 23px 15px 120px; }
       .welcome-row { align-items: flex-start; flex-direction: column; gap: 12px; }
       h1 { font-size: clamp(20px, 5vw, 22px); }
       .eyebrow { font-size: 12px; }
@@ -425,41 +415,31 @@
 </head>
 <body>
   <div class="app">
-    <aside class="sidebar" id="sidebar">
-      <div class="brand"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div>
-      <button class="club-switch" id="clubSwitch" title="所属グループ">
-        <span class="club-avatar" id="clubAvatar">♪</span><span><span class="club-name" id="clubName">読み込み中</span><br><span class="club-school" id="schoolName">所属を確認しています</span></span><span class="club-arrow">⌄</span>
-      </button>
-      <div class="nav-label">メニュー</div>
-      <nav class="nav-list" aria-label="メインメニュー">
-        <button class="nav-item active" data-page="home"><span class="nav-icon">⌂</span>ホーム</button>
-        <button class="nav-item" data-page="calendar"><span class="nav-icon">▦</span>カレンダー</button>
-        <button class="nav-item" data-page="library"><span class="nav-icon">♫</span>楽譜・音源</button>
-        <button class="nav-item" data-page="equipment"><span class="nav-icon">♩</span>備品貸出</button>
-      </nav>
-      <div class="nav-divider"></div>
-      <div class="nav-label">連絡フォーム</div>
-      <nav class="nav-list" aria-label="連絡フォーム">
-        <button class="nav-item" data-form="absence"><span class="nav-icon">◷</span>遅刻・欠席連絡</button>
-        <button class="nav-item" data-form="purchase"><span class="nav-icon">＋</span>購入・修理希望</button>
-        <button class="nav-item" data-form="lost"><span class="nav-icon">⌕</span>落とし物を報告</button>
-      </nav>
-      <div id="adminNav"></div>
-      <div class="sidebar-bottom">
-        <a class="nav-item" href="https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link" target="_blank" rel="noopener noreferrer"><span class="nav-icon">ⓘ</span>使い方ガイド・お問い合わせ</a>
-        <div class="storage-note"><span>◉</span><span id="clubStorageName">所属団体<br>部員の情報をひとつに管理</span></div>
-        <div class="user-row"><div class="user-avatar" id="userAvatar">♪</div><div><div class="user-name" id="userName">読み込み中</div><div class="user-role" id="userRole">認証中</div></div><button class="user-menu" id="signOutButton" title="ログアウト" aria-label="ログアウト">↪</button></div>
-      </div>
-    </aside>
-    <div class="drawer-scrim" id="scrim"></div>
     <main class="main">
       <div class="demo-banner" id="demoBanner" hidden><span>デモ体験中（架空データ・保存されません）</span><button type="button" data-auth-action="demo-signup">登録して始める</button></div>
       <header class="topbar">
-        <div class="top-left"><button class="icon-button mobile-menu" id="menuButton" aria-label="メニューを開く">☰</button><div class="crumb"><span id="crumbSchool">Tutti</span> / <strong id="crumbTitle">ホーム</strong></div></div>
-        <div class="top-actions"><span class="today-label" id="topDate"></span><a class="icon-button" href="https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link" target="_blank" rel="noopener noreferrer" title="使い方ガイド＆お問い合わせ" aria-label="使い方ガイド＆お問い合わせ">ⓘ</a><button class="icon-button" id="installAppButton" title="アプリをインストール" aria-label="アプリをインストール" hidden>↓</button><div class="user-avatar" id="topUserAvatar" style="width:31px;height:31px;font-size:11px">♪</div></div>
+        <div class="crumb"><strong id="crumbTitle">ホーム</strong></div>
+        <div class="top-actions"><span class="today-label" id="topDate"></span><button class="icon-button" id="installAppButton" title="アプリをインストール" aria-label="アプリをインストール" hidden>↓</button></div>
       </header>
       <section class="content" id="content"></section>
     </main>
+    <nav class="bottom-nav" aria-label="メインナビゲーション">
+      <button class="bottom-nav-item active" type="button" data-page="home" aria-label="ホーム">
+        <span class="bottom-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7"></path><path d="M5 9v11h14V9M9 20v-6h6v6"></path></svg></span><span>ホーム</span>
+      </button>
+      <button class="bottom-nav-item" type="button" data-page="calendar" aria-label="カレンダー">
+        <span class="bottom-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></span><span>カレンダー</span>
+      </button>
+      <button class="bottom-nav-item bottom-nav-contact" type="button" data-action="contact-sheet" aria-label="連絡">
+        <span class="bottom-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span><span>連絡</span>
+      </button>
+      <button class="bottom-nav-item" type="button" data-page="activity" aria-label="活動・備品">
+        <span class="bottom-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H21v17H7.5A2.5 2.5 0 0 0 5 21.5z"></path><path d="M5 4.5v17M9 6h8"></path></svg></span><span>活動・備品</span>
+      </button>
+      <button class="bottom-nav-item" type="button" data-page="settings" aria-label="設定・管理">
+        <span class="bottom-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z" transform="translate(-1 -1)"></path></svg></span><span>設定・管理</span><span class="bottom-nav-badge" id="settingsBadge" hidden></span>
+      </button>
+    </nav>
   </div>
   <div class="modal-backdrop" id="modalBackdrop" role="presentation"><section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></section></div>
   <div class="a2hs-banner" id="a2hsBanner" role="region" aria-label="ホーム画面に追加の案内" hidden><div class="a2hs-text"><span id="a2hsText"></span><br><button type="button" class="a2hs-install" id="a2hsInstall" hidden>アプリをインストール</button></div><button type="button" class="a2hs-close" id="a2hsClose" aria-label="閉じる">×</button></div>
@@ -941,8 +921,9 @@
       maybeShowMigrationNotice();
     }
     const setActiveNav = page => {
-      document.querySelectorAll('.nav-item[data-page]').forEach(item => item.classList.toggle('active', item.dataset.page === page));
-      const labels = { home: 'ホーム', calendar: 'カレンダー', library: '楽譜・音源', equipment: '備品貸出', admin: '管理者画面' };
+      const tabPage = { library: 'activity', equipment: 'activity', admin: 'settings' };
+      document.querySelectorAll('.bottom-nav-item[data-page]').forEach(item => item.classList.toggle('active', item.dataset.page === (tabPage[page] || page)));
+      const labels = { home: 'ホーム', calendar: 'カレンダー', library: '楽譜・音源', equipment: '備品貸出', activity: '活動・備品', settings: '設定・管理', admin: '管理者画面' };
       document.getElementById('crumbTitle').textContent = labels[page] || 'ホーム';
     };
     /* ===== アクセス数のカウント（Tutti全体 / デモ画面） ===== */
@@ -981,20 +962,16 @@
       updateA2hsBanner();
       setActiveNav(activePage);
       document.getElementById('topDate').textContent = new Intl.DateTimeFormat('ja-JP', { year:'numeric', month:'long', day:'numeric', weekday:'short' }).format(new Date());
-      document.getElementById('adminNav').innerHTML = data.isAdmin ? '<div class="nav-divider"></div><div class="nav-label">運営</div><button class="nav-item" data-page="admin"><span class="nav-icon">⚙</span>管理者画面<span class="nav-badge">'+data.requests.filter(item => item.kind !== 'absence' && item.status === '確認待ち').length+'</span></button>' : '';
-      document.getElementById('clubName').textContent = data.clubName;
-      document.getElementById('schoolName').textContent = data.schoolName;
-      document.getElementById('clubStorageName').innerHTML = `${escapeHtml(data.schoolName)} ${escapeHtml(data.clubName)}<br>部員の情報をひとつに管理`;
-      document.getElementById('clubAvatar').textContent = initials(data.schoolName || data.clubName || '♪');
-      document.getElementById('crumbSchool').textContent = data.schoolName;
-      document.getElementById('userName').textContent = data.userName;
-      document.getElementById('userAvatar').textContent = initials(data.userName || '♪');
-      document.getElementById('topUserAvatar').textContent = initials(data.userName || '♪');
-      document.getElementById('userRole').textContent = data.isAdmin ? '部活管理者' : '部員';
+      const pendingCount = data.requests.filter(item => item.kind !== 'absence' && item.status === '確認待ち').length;
+      const settingsBadge = document.getElementById('settingsBadge');
+      settingsBadge.hidden = !data.isAdmin || pendingCount === 0;
+      settingsBadge.textContent = pendingCount > 99 ? '99+' : String(pendingCount);
       if (activePage === 'home') renderHome();
       if (activePage === 'calendar') renderCalendar();
       if (activePage === 'library') renderLibrary();
       if (activePage === 'equipment') renderEquipment();
+      if (activePage === 'activity') renderActivityHub();
+      if (activePage === 'settings') renderSettings();
       if (activePage === 'admin') data.isAdmin ? renderAdmin() : (activePage = 'home', render());
     }
     function renderHome() {
@@ -1003,7 +980,7 @@
       const todayAbsences = data.absences.filter(item => item.date === todayKey);
       const loanedCount = data.equipmentLoans.reduce((sum, loan) => sum + loan.quantity, 0);
       content.innerHTML = `
-        <div class="welcome-row"><div><div class="eyebrow">${escapeHtml(dateLabel(todayKey))}</div><h1>${japanGreeting()}、${escapeHtml(data.userName)}さん</h1><div class="subheading">${escapeHtml(data.schoolName)} · ${escapeHtml(data.clubName)}</div></div><button class="primary-button" data-form="absence">＋　連絡</button></div>
+        <div class="welcome-row"><div><div class="eyebrow">${escapeHtml(dateLabel(todayKey))}</div><h1>${japanGreeting()}、${escapeHtml(data.userName)}さん</h1><div class="subheading">${escapeHtml(data.schoolName)} · ${escapeHtml(data.clubName)}</div></div></div>
         <div class="grid stats-grid">
           <div class="stat-card"><div class="stat-top">今日の部員 <span class="stat-symbol">♧</span></div><div class="stat-number">${Math.max(data.members.length-todayAbsences.length,0)}<span style="font-size:13px;font-weight:500"> / ${data.members.length}</span></div><div class="stat-foot">出席予定</div></div>
           <div class="stat-card"><div class="stat-top">今日の欠席・遅刻 <span class="stat-symbol" style="background:#fff0e9;color:#b56a4c">◷</span></div><div class="stat-number">${todayAbsences.length}<span style="font-size:13px;font-weight:500"> 名</span></div><div class="stat-foot">事前連絡を含む</div></div>
@@ -1200,10 +1177,15 @@ function renderAdmin() {
       clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
     }
     function openModal(title, body) {
+      modalBackdrop.classList.remove('bottom-sheet-open');
       modal.innerHTML = `<div class="modal-head"><div class="modal-title" id="modalTitle">${title}</div><button class="icon-button" data-action="close-modal" aria-label="閉じる">×</button></div><div class="modal-body">${body}</div>`;
       modalBackdrop.classList.add('open');
     }
-    function closeModal() { modalBackdrop.classList.remove('open'); }
+    function openBottomSheet(title, body) {
+      openModal(title, body);
+      modalBackdrop.classList.add('bottom-sheet-open');
+    }
+    function closeModal() { modalBackdrop.classList.remove('open', 'bottom-sheet-open'); }
     const VAPID_PUBLIC_KEY = 'BGfiJclLoCvmkqoww9cDmqAaKNfatxK1nOAcV8H0v5ezqdu_iJFAJbfzBJaglac1FSSTXjzHl6E1wNR7wnCfni0';
     let pushState = 'checking';
     let pushSyncedUserId = null;
@@ -1437,6 +1419,29 @@ function renderAdmin() {
       }).join('');
       content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">EQUIPMENT</div><h1>備品貸出</h1><div class="subheading">部の備品を、誰がいくつ借りているか一目でわかります。</div></div>${data.isAdmin ? '<button class="primary-button" data-action="equip-add">＋　備品を追加</button>' : ''}</div><div class="equip-grid">${cards || `<div class="empty-state">${data.isAdmin ? '備品がまだありません。「＋ 備品を追加」から、備品名と持っている個数を登録してください。' : '備品はまだ登録されていません。'}</div>`}</div>`;
     }
+    function renderActivityHub() {
+      content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">ACTIVITIES</div><h1>活動・備品</h1><div class="subheading">練習に必要な資料や、部の備品を確認できます。</div></div></div>
+        <div class="stack">
+          <button type="button" class="settings-action" data-page="library"><span class="contact-option-icon">♫</span><span class="settings-action-main"><span class="settings-action-title">楽譜・音源</span><br><span class="settings-action-note">共有された楽譜や参考音源を見る</span></span><span aria-hidden="true">→</span></button>
+          <button type="button" class="settings-action" data-page="equipment"><span class="contact-option-icon">♩</span><span class="settings-action-main"><span class="settings-action-title">備品貸出</span><br><span class="settings-action-note">備品の空き状況を確認・貸出する</span></span><span aria-hidden="true">→</span></button>
+        </div>`;
+    }
+    function renderSettings() {
+      const currentMember = data.members.find(member => member.id === data.userId);
+      const pendingCount = data.requests.filter(item => item.kind !== 'absence' && item.status === '確認待ち').length;
+      content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">ACCOUNT</div><h1>設定・管理</h1><div class="subheading">${escapeHtml(data.schoolName)} · ${escapeHtml(data.clubName)}</div></div></div>
+        <div class="stack">
+          <section class="panel"><div class="panel-head"><div><div class="panel-title">マイページ</div><div class="panel-note">プロフィール情報</div></div><button type="button" class="secondary-button" data-action="edit-own-profile">編集</button></div><div class="panel-body"><div class="person-row"><div class="user-avatar">${escapeHtml(initials(data.userName || '♪'))}</div><div class="person-info"><div class="person-name">${escapeHtml(data.userName)}${data.isAdmin ? ' · 部活管理者' : ''}</div><div class="person-detail">${escapeHtml(currentMember?.part || 'パート未設定')} · ${currentMember?.grade ? `${currentMember.grade}年生` : '学年未設定'}</div></div></div></div></section>
+          ${data.isAdmin ? `<button type="button" class="settings-action" data-action="open-admin"><span class="contact-option-icon">⚙</span><span class="settings-action-main"><span class="settings-action-title">管理者画面</span><br><span class="settings-action-note">部員・連絡・団体の管理</span></span>${pendingCount ? `<span class="nav-badge">${pendingCount}</span>` : ''}<span aria-hidden="true">→</span></button>` : ''}
+          <a class="settings-action" href="https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link" target="_blank" rel="noopener noreferrer"><span class="contact-option-icon">ⓘ</span><span class="settings-action-main"><span class="settings-action-title">使い方ガイド・お問い合わせ</span><br><span class="settings-action-note">Tuttiの使い方やサポートを確認する</span></span><span aria-hidden="true">↗</span></a>
+          <button type="button" class="settings-action" data-action="open-group-switcher"><span class="contact-option-icon">⌄</span><span class="settings-action-main"><span class="settings-action-title">所属グループ</span><br><span class="settings-action-note">グループの切替・新しい団体への参加</span></span><span aria-hidden="true">→</span></button>
+          <button type="button" class="settings-action" data-auth-action="sign-out"><span class="contact-option-icon">↪</span><span class="settings-action-main"><span class="settings-action-title">ログアウト</span><br><span class="settings-action-note">このアカウントからログアウトする</span></span></button>
+        </div>`;
+    }
+    function openOwnProfileEditor() {
+      const member = data.members.find(item => item.id === data.userId);
+      openModal('マイページを編集', `<form id="ownProfileForm" class="field-grid"><div class="field full"><label for="ownProfileName">氏名</label><input id="ownProfileName" required maxlength="80" value="${escapeHtml(data.userName)}"></div><div class="field full"><label for="ownProfilePart">パート</label><input id="ownProfilePart" maxlength="80" value="${escapeHtml(member?.part || '')}" placeholder="例：ヴァイオリン"></div><div class="field full"><label for="ownProfileGrade">現在の学年</label><select id="ownProfileGrade"><option value="">未設定</option><option value="1" ${member?.grade === 1 ? 'selected' : ''}>1年生</option><option value="2" ${member?.grade === 2 ? 'selected' : ''}>2年生</option><option value="3" ${member?.grade === 3 ? 'selected' : ''}>3年生</option></select></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">変更を保存</button></div></div></form>`);
+    }
     function openEquipmentItemModal(item = null) {
       openModal(item ? '備品を編集' : '備品を追加', `<form id="equipItemForm" data-id="${item ? escapeHtml(item.id) : ''}" class="field-grid"><div class="field full"><label for="equipName">備品名</label><input id="equipName" required maxlength="40" autocomplete="off" value="${item ? escapeHtml(item.name) : ''}" placeholder="例：譜面台、メトロノーム"></div><div class="field full"><label for="equipTotal">持っている個数</label><input id="equipTotal" type="number" inputmode="numeric" min="1" max="9999" required value="${item ? item.total_count : ''}" placeholder="例：20"></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">${item ? '変更を保存' : '追加する'}</button></div></div>${item ? `<div class="field full" style="border-top:1px solid var(--line);padding-top:14px"><button type="button" class="danger-button" data-action="equip-delete" data-item-id="${escapeHtml(item.id)}">この備品を削除</button></div>` : ''}</form>`);
       document.getElementById('equipName')?.focus();
@@ -1481,11 +1486,12 @@ function renderAdmin() {
       area.innerHTML = `<div class="clock-readout"><span class="clock-ampm">${ampm}</span><button type="button" class="clock-part ${clock.step === 'hour' ? 'active' : ''}" data-clock="${key}" data-clock-step="hour">${hourText}</button><span class="clock-colon">:</span><button type="button" class="clock-part ${clock.step === 'minute' ? 'active' : ''}" data-clock="${key}" data-clock-step="minute">${minuteText}</button></div>`
         + `<div class="clock-dial">${clock.step === 'hour' ? '<div class="clock-inner"></div>' : ''}${hand}<div class="clock-center"></div>${numbers.join('')}</div>`;
     }
-    function openAbsence() {
+    function openAbsence(asSheet = false) {
       selectedReason = '体調不良';
       absenceKind = '欠席';
       Object.assign(clocks.arrival, { hour: null, minute: null, step: 'hour' });
-      openModal('遅刻・欠席連絡', formMarkup('absence'));
+      if (asSheet) openBottomSheet('遅刻・欠席連絡', formMarkup('absence'));
+      else openModal('遅刻・欠席連絡', formMarkup('absence'));
       renderClock('arrival');
       document.getElementById('arrivalField').hidden = absenceKind !== '遅刻';
     }
@@ -1691,9 +1697,18 @@ function renderAdmin() {
       const result = await manageMember({ action: 'delete', targetUserId: member.id });
       showToast(result.accountDeleted ? `${member.name}さんのアカウントを削除しました` : `${member.name}さんをこの団体から外しました`);
     }
-    function openRequestForm(type) {
+    function openRequestForm(type, asSheet = false) {
       const titles = { absence: '遅刻・欠席連絡', purchase: '購入・修理希望', lost: '落とし物を報告' };
-      if (type === 'absence') openAbsence(); else openModal(titles[type], formMarkup(type));
+      if (type === 'absence') openAbsence(asSheet);
+      else if (asSheet) openBottomSheet(titles[type], formMarkup(type));
+      else openModal(titles[type], formMarkup(type));
+    }
+    function openContactSheet() {
+      openBottomSheet('連絡する', `<div class="contact-options">
+        <button type="button" class="contact-option" data-form="absence"><span class="contact-option-icon">◷</span><span class="settings-action-main"><span class="settings-action-title">遅刻・欠席連絡</span><br><span class="settings-action-note">今日や今後の練習について連絡する</span></span><span aria-hidden="true">→</span></button>
+        <button type="button" class="contact-option" data-form="purchase"><span class="contact-option-icon">＋</span><span class="settings-action-main"><span class="settings-action-title">購入・修理希望</span><br><span class="settings-action-note">必要な備品や楽器の修理を依頼する</span></span><span aria-hidden="true">→</span></button>
+        <button type="button" class="contact-option" data-form="lost"><span class="contact-option-icon">⌕</span><span class="settings-action-main"><span class="settings-action-title">落とし物を報告</span><br><span class="settings-action-note">落とした物・見つけた物を報告する</span></span><span aria-hidden="true">→</span></button>
+      </div>`);
     }
     function handleClick(event) {
       const target = event.target.closest('button, a, .calendar-day');
@@ -1718,6 +1733,10 @@ function renderAdmin() {
         loadWorkspace(currentSession.user, target.dataset.schoolId).catch(handleWorkspaceError);
         return;
       }
+      if (target.dataset.action === 'contact-sheet') { openContactSheet(); return; }
+      if (target.dataset.action === 'open-admin') { activePage = 'admin'; render(); return; }
+      if (target.dataset.action === 'edit-own-profile') { openOwnProfileEditor(); return; }
+      if (target.dataset.action === 'open-group-switcher') { openGroupSwitcher(); return; }
       if (target.dataset.action === 'compose-notice') { openNoticeChoice(); return; }
       if (target.dataset.action === 'compose-notice-all') { openNoticeComposer('all'); return; }
       if (target.dataset.action === 'compose-notice-private') { openNoticeComposer('private'); return; }
@@ -1773,8 +1792,8 @@ function renderAdmin() {
         })().catch(showDatabaseError);
         return;
       }
-      if (target.dataset.page) { activePage=target.dataset.page; render(); closeDrawer(); return; }
-      if (target.dataset.form) { openRequestForm(target.dataset.form); closeDrawer(); return; }
+      if (target.dataset.page) { activePage=target.dataset.page; render(); return; }
+      if (target.dataset.form) { closeModal(); openRequestForm(target.dataset.form, true); return; }
       if (target.dataset.action === 'close-modal') { closeModal(); return; }
       if (target.dataset.kind) { absenceKind=target.dataset.kind; document.querySelectorAll('.kind-option').forEach(item=>item.classList.toggle('selected',item.dataset.kind===absenceKind)); document.getElementById('arrivalField').hidden=absenceKind!=='遅刻'; return; }
       if (target.dataset.reason) { selectedReason=target.dataset.reason; document.querySelectorAll('#reasonOptions .reason-option').forEach(item=>item.classList.toggle('selected',item.dataset.reason===selectedReason)); const arrival = document.getElementById('arrivalField'); if(arrival) arrival.hidden=absenceKind!=='遅刻'; return; }
@@ -1841,11 +1860,7 @@ function renderAdmin() {
         navigator.clipboard.writeText(data.inviteCode).then(() => showToast('招待コードをコピーしました')).catch(error => showDatabaseError(error));
         return;
       }
-      if (target.id==='menuButton') { openDrawer(); return; }
-      if (target.id==='clubSwitch') { openGroupSwitcher(); return; }
     }
-    function openDrawer() { document.getElementById('sidebar').classList.add('open'); document.getElementById('scrim').classList.add('open'); }
-    function closeDrawer() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('scrim').classList.remove('open'); }
     async function showDatabaseError(error) {
       console.error('Supabase operation failed', error);
       let message = error?.message;
@@ -1929,7 +1944,7 @@ function renderAdmin() {
       if (playerState.audio) return playerState;
       const style = document.createElement('style');
       style.textContent = `
-        #playerBar { position: fixed; left: 252px; right: 0; bottom: 0; z-index: 45; padding: 10px 18px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(25,51,47,.10); display: grid; gap: 6px; }
+        #playerBar { position: fixed; left: 0; right: 0; bottom: calc(74px + env(safe-area-inset-bottom)); z-index: 45; padding: 10px 18px; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(25,51,47,.10); display: grid; gap: 6px; }
         #playerBar[hidden] { display: none; }
         #playerBar .pb-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         #playerBar .pb-title { font-size: 12px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1938,10 +1953,7 @@ function renderAdmin() {
         #playerBar .pb-close { min-width: 30px; height: 30px; font-size: 16px; color: var(--muted); }
         #playerBar .pb-time { font-size: 10px; color: var(--muted); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
         #playerBar .pb-seek { flex: 1; min-width: 0; height: 28px; accent-color: var(--green); cursor: pointer; }
-        body.has-player #content { padding-bottom: 110px; }
-        body.has-player .toast { bottom: 96px; }
-        @media (max-width: 1050px) { #playerBar { left: 226px; } }
-        @media (max-width: 760px) { #playerBar { left: 0; } }`;
+        body.has-player #content { padding-bottom: 190px; }`;
       document.head.appendChild(style);
 
       const audio = document.createElement('audio');
@@ -2038,15 +2050,37 @@ function renderAdmin() {
       showToast(`再生中：${song.title}`);
     }
     document.addEventListener('click', handleClick);
-    document.getElementById('scrim').addEventListener('click', closeDrawer);
     modalBackdrop.addEventListener('click', event => { if(event.target===modalBackdrop) closeModal(); });
-    document.addEventListener('keydown', event => { if(event.key==='Escape'){closeModal();closeDrawer();} });
+    document.addEventListener('keydown', event => { if(event.key==='Escape') closeModal(); });
     document.addEventListener('change', event => {
       if (event.target.name === 'registrationMode') { signupType = event.target.value; renderAuthGate(); return; }
       if(event.target.id==='lostPhoto' && event.target.files[0]) { const reader=new FileReader();reader.onload=()=>{const preview=document.getElementById('lostPreview');preview.src=reader.result;preview.style.display='block';};reader.readAsDataURL(event.target.files[0]); }
     });
     document.addEventListener('submit', async event => {
       event.preventDefault(); const form=event.target;
+      if (form.id === 'ownProfileForm') {
+        try {
+          const fullName = document.getElementById('ownProfileName').value.trim();
+          const part = document.getElementById('ownProfilePart').value.trim();
+          const gradeValue = document.getElementById('ownProfileGrade').value;
+          if (!fullName) throw new Error('氏名を入力してください。');
+          const { data: result, error } = await supabaseClient.functions.invoke('manage-member', {
+            body: {
+              action: 'update-self',
+              schoolId: data.schoolId,
+              fullName,
+              part,
+              grade: gradeValue === '' ? null : Number(gradeValue)
+            }
+          });
+          if (error) throw error;
+          if (result?.error) throw new Error(result.error);
+          closeModal();
+          await loadWorkspace(currentSession.user);
+          showToast('プロフィールを更新しました');
+        } catch (error) { showDatabaseError(error); }
+        return;
+      }
       if (form.id === 'historyEditForm') {
         try { await saveHistoryEdit(form); } catch (error) { showDatabaseError(error); }
         return;
@@ -2254,7 +2288,6 @@ function renderAdmin() {
 
       } catch (error) { showDatabaseError(error); }
     });
-    document.addEventListener('click', event => { if(event.target.id==='scrim') closeDrawer(); });
     const originalOpenSongModal = openSongModal;
     openSongModal = function(song = null) { originalOpenSongModal(song); const form=document.getElementById('songForm'); if(song){form.dataset.id=song.id;form.dataset.audioKey=song.audioKey||'';} };
 
@@ -2435,6 +2468,58 @@ function renderAdmin() {
        ['譜面台の返却をお願いします', '合奏のあとに出した譜面台は、必ず倉庫に戻してください。貸出状況は「備品貸出」で見られます。', 2],
        ['定期演奏会 係決めフォーム', '今週金曜日までに、希望の係を入力してください。', 4]]
         .forEach(([title, body, days]) => db.announcements.push({ id: nid('ann'), school_id: S, author_id: DEMO_USER_ID, title, body, created_at: ago(days) }));
+      /* DEMO_DECEMBER: 2026年12月にデモを開いたときだけ、12月分の予定・連絡・欠席を差し替える */
+      if (today.startsWith('2026-12')) {
+        db.schedules.length = 0; db.schedule_items.length = 0; db.announcements.length = 0;
+        const dec = d => `2026-12-${String(d).padStart(2, '0')}`;
+        const offsetOf = key => Math.round((Date.parse(key) - Date.parse(today)) / 86400000);
+        const addOn = (d, start, end, title, place, detail, menus = []) => {
+          const id = nid('sch');
+          db.schedules.push({ id, school_id: S, title, content: detail, location: place, starts_at: jst(dec(d), start), ends_at: end ? jst(dec(d), end) : null, starts_time_set: true });
+          menus.forEach((menu, index) => db.schedule_items.push({ id: nid('itm'), school_id: S, schedule_id: id, title: menu[2], start_time: `${menu[0]}:00`, end_time: menu[1] ? `${menu[1]}:00` : null, sort_order: index }));
+        };
+        const full = (d, detail) => addOn(d, '16:00', '18:00', '全体合奏', '音楽室', detail, [['16:00', '16:20', 'チューニング・ボウイング確認'], ['16:20', '17:10', '新世界より 第4楽章'], ['17:10', '18:00', 'カルメン組曲 通し']]);
+        const part = d => addOn(d, '15:45', '17:30', 'パート練習', '各教室', '弦・木管・金管・打楽器に分かれて練習します。');
+        const strings = d => addOn(d, '16:00', '17:30', '弦分奏', '第1音楽室', '弦楽器のみの分奏です。ボウイングと音程をそろえます。', [['16:00', '16:30', 'スケール・ボウイング'], ['16:30', '17:30', '花のワルツ（くるみ割り人形より）']]);
+        const winds = d => addOn(d, '16:00', '17:30', '管分奏', '第2音楽室', '木管・金管の分奏です。バランスと音程を確認します。');
+        const basics = d => addOn(d, '16:00', '17:30', '基礎合奏', '音楽室', 'ロングトーンとスケール練習。');
+        full(1, '定期演奏会に向けた全体合奏です。楽器・譜面・筆記用具を忘れずに。');
+        part(2); strings(3); winds(4);
+        addOn(5, '09:00', '12:00', '全体合奏（午前）', '音楽室', '土曜の午前練習です。通し練習をします。');
+        basics(7); full(8, '演奏会プログラムの通し練習です。'); part(9); strings(10); winds(11);
+        addOn(12, '09:00', '12:00', '全体合奏（午前）', '音楽室', '本番まで1週間。曲間の入りと終わりを確認します。');
+        addOn(13, '13:00', '16:30', '定期演奏会 ステージリハーサル', '市民ホール', 'ホールの響きを確認します。現地集合・現地解散です。');
+        basics(14); full(15, '本番に向けて、曲の仕上げをします。'); part(16); strings(17);
+        addOn(18, '16:00', '18:30', 'ゲネプロ（最終通し）', '音楽室', '衣装・並び順も本番と同じで通します。');
+        addOn(19, '13:00', '17:00', '会場リハーサル', '市民ホール', '前日リハーサルです。搬入・音出し・最終確認をします。');
+        addOn(20, '14:00', '16:00', '定期演奏会 本番', '市民ホール', '本番です。10:30までに市民ホールへ集合してください。');
+        addOn(21, '16:00', '17:00', '片付け・反省会', '音楽室', '楽器の片付けと、演奏会の振り返りをします。');
+        addOn(22, '16:00', '17:30', 'アンサンブル練習', '各教室', '好きなメンバーで小編成のアンサンブルを楽しみます。');
+        addOn(23, '16:00', '17:30', '全体合奏', '音楽室', '年内最後の全体合奏です。');
+        addOn(24, '13:00', '15:00', '楽器メンテナンス', '音楽室', '終業式のあと、楽器のお手入れと備品の点検をします。');
+        addOn(25, '09:00', '12:00', '冬休み練習', '音楽室', '冬休みの午前練習です。');
+        addOn(26, '09:00', '12:00', '冬休み練習', '音楽室', '冬休みの午前練習です。');
+        addOn(28, '10:00', '12:00', '大掃除・納会', '音楽室', '年内の最終日です。みんなで大掃除をして、納会をします。');
+
+        const hasAbsence = (who, key) => db.reports.some(r => r.kind === 'absence' && r.reporter_id === who && r.report_date === key);
+        const away = (d, who, reason) => { const key = dec(d); if (!hasAbsence(who, key)) report('absence', who, '練習を欠席します', reason, offsetOf(key)); };
+        const late = (d, who, reason, arrival) => { const key = dec(d); if (!hasAbsence(who, key)) report('absence', who, '練習に遅刻します', reason, offsetOf(key), arrival + ':00'); };
+        late(1, 'm-watanabe', '習い事', '16:45'); away(1, 'm-kimura', '家の用事');
+        away(2, 'm-saito', '習い事'); late(3, 'm-inoue', '委員会', '16:30'); away(4, 'm-hayashi', '家の用事');
+        away(5, 'm-matsumoto', '他部活への参加'); late(7, 'm-sasaki', '委員会', '16:30'); away(8, 'm-shimizu', '体調不良');
+        late(9, 'm-yamaguchi', 'ほかの用事', '17:00'); away(10, 'm-nakamura', '公欠'); away(11, 'm-inoue', '習い事');
+        late(12, 'm-kimura', '習い事', '10:00'); away(15, 'm-saito', '体調不良'); away(16, 'm-watanabe', '家の用事');
+        late(17, 'm-morita', '委員会', '16:30'); away(22, 'm-hayashi', 'ほかの用事'); away(25, 'm-matsumoto', '家族の用事');
+        report('purchase_repair', 'm-watanabe', 'ヴァイオリン用の松脂', '消耗品 · 今週中 · 残りわずかになってきました。', -3);
+        report('lost_found', 'm-kimura', '黒いチューナーケース', '音楽室の棚の上で見つけました。', -2);
+
+        [['定期演奏会の集合時間が決まりました', '12/20（日）は10:30に市民ホールへ集合です。楽器・譜面・黒い服装を忘れずに。', 0.2],
+         ['冬休み中の練習日程', '12/25（金）・26（土）は9:00〜12:00に音楽室で練習です。12/28（月）は大掃除・納会です。', 1],
+         ['譜面台の返却をお願いします', '合奏のあとに出した譜面台は、必ず倉庫に戻してください。貸出状況は「備品貸出」で見られます。', 3],
+         ['定期演奏会 係決めフォーム', '今週金曜日までに、希望の係を入力してください。', 5],
+         ['演奏会の曲順が決まりました', '①新世界より 第4楽章 ②カルメン組曲 ③花のワルツ ④アンコール です。譜面は「楽譜・音源」から確認できます。', 7]]
+          .forEach(([title, body, days]) => db.announcements.push({ id: nid('ann'), school_id: S, author_id: DEMO_USER_ID, title, body, created_at: ago(days) }));
+      }
       const item = (name, total) => { const id = nid('eq'); db.equipment_items.push({ id, school_id: S, name, total_count: total }); return id; };
       const stand = item('譜面台', 30), metro = item('メトロノーム', 6), tuner = item('チューナー', 8), mute = item('弱音器（ミュート）', 5);
       const loan = (itemId, who, part, quantity, days) => db.equipment_loans.push({ id: nid('loan'), school_id: S, item_id: itemId, borrower_id: who, borrower_part: part, quantity, borrowed_at: ago(days), returned_at: null });
@@ -2535,7 +2620,8 @@ function renderAdmin() {
       };
       const fnHandlers = {
         'manage-member': async body => {
-          const row = db.school_memberships.find(item => item.user_id === body.targetUserId);
+          const targetUserId = body.action === 'update-self' ? DEMO_USER_ID : body.targetUserId;
+          const row = db.school_memberships.find(item => item.user_id === targetUserId && (!body.schoolId || item.school_id === body.schoolId));
           if (!row) return { data: { error: '部員が見つかりません。' }, error: null };
           if (body.action === 'delete') {
             if (row.user_id === DEMO_USER_ID) return { data: { error: 'デモ体験中は、自分自身は削除できません。' }, error: null };
@@ -2544,7 +2630,7 @@ function renderAdmin() {
             if (row.user_id === DEMO_USER_ID && body.isAdmin === false) return { data: { error: 'デモ体験中は、自分の権限は変更できません。' }, error: null };
             if (body.fullName !== undefined) row.full_name = body.fullName;
             if (body.part !== undefined) row.part = body.part;
-            if (body.grade !== undefined) { row.grade = body.grade; row.grade_as_of = today; }
+            if (body.grade !== undefined) { row.grade = body.grade; row.grade_as_of = body.grade === null ? null : today; }
             if (body.isAdmin !== undefined) row.is_admin = body.isAdmin;
           }
           return { data: { ok: true }, error: null };
@@ -2603,7 +2689,6 @@ function renderAdmin() {
       if (toSignup) signupType = 'create';
       authMessage = '';
       closeModal();
-      closeDrawer();
       document.getElementById('demoBanner').hidden = true;
       render();
       document.getElementById('authGate').scrollTop = 0;
