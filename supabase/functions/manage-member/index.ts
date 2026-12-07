@@ -45,6 +45,168 @@ Deno.serve(async (request) => {
   const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+  if (action === "delete-organization") {
+    const schoolId = typeof body.schoolId === "string" ? body.schoolId : "";
+    const reason = typeof body.reason === "string" ? body.reason : "";
+    const details = body.details === undefined ? "" : body.details;
+    const confirmName = typeof body.confirmName === "string" ? body.confirmName : "";
+    const validReasons = [
+      "missing_features",
+      "difficult_to_use",
+      "infrequent_use",
+      "switched_service",
+      "organization_closed",
+      "other",
+    ];
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schoolId)) {
+      return jsonResponse({ error: "削除対象の団体を確認できません。" }, 400);
+    }
+    if (!validReasons.includes(reason)) return jsonResponse({ error: "削除理由を選択してください。" }, 400);
+    if (typeof details !== "string" || details.length > 1000) {
+      return jsonResponse({ error: "補足は1000文字以内で入力してください。" }, 400);
+    }
+
+    const { data: ownerResult, error: ownerError } = await authClient.rpc("is_school_owner", {
+      p_school_id: schoolId,
+    });
+    if (ownerError) {
+      console.error("Could not verify organization ownership before deletion.", ownerError);
+      return jsonResponse({ error: "組織アカウントの権限を確認できませんでした。" }, 500);
+    }
+    if (ownerResult !== true) return jsonResponse({ error: "この団体を削除できる組織アカウントではありません。" }, 403);
+
+    const { data: school, error: schoolError } = await serviceClient
+      .from("schools")
+      .select("school_name, club_name")
+      .eq("id", schoolId)
+      .maybeSingle();
+    if (schoolError || !school) {
+      if (schoolError) console.error("Could not load the organization before deletion.", schoolError);
+      return jsonResponse({ error: "削除対象の団体を確認できませんでした。" }, 500);
+    }
+    if (confirmName !== `${school.school_name} ${school.club_name}`) {
+      return jsonResponse({ error: "確認のため入力された団体名が一致しません。" }, 400);
+    }
+
+    const { data: preflightUserIds, error: preflightError } = await serviceClient.rpc("delete_school_data", {
+      p_school_id: schoolId,
+      p_owner_id: authData.user.id,
+      p_dry_run: true,
+    });
+    if (preflightError || !Array.isArray(preflightUserIds)) {
+      if (preflightError) console.error("Could not validate organization deletion.", preflightError);
+      const isOwnershipConflict = preflightError?.message.includes("他の団体");
+      return jsonResponse({
+        error: isOwnershipConflict
+          ? preflightError?.message || "他団体の管理者を引き継いでください。"
+          : "団体の削除条件を確認できませんでした。データは変更されていません。",
+      }, isOwnershipConflict ? 409 : 500);
+    }
+
+    const storageBuckets = ["report-photos", "song-audio"];
+    const storagePaths = new Map<string, string[]>();
+    for (const bucket of storageBuckets) {
+      const files: string[] = [];
+      const collectFiles = async (folder: string): Promise<string | null> => {
+        for (let offset = 0; ; offset += 1000) {
+          const { data: entries, error } = await serviceClient.storage
+            .from(bucket)
+            .list(folder, { limit: 1000, offset });
+          if (error) return error.message;
+          const listedEntries = entries || [];
+          for (const entry of listedEntries) {
+            const path = `${folder}/${entry.name}`;
+            if (entry.id) {
+              files.push(path);
+            } else {
+              const nestedError = await collectFiles(path);
+              if (nestedError) return nestedError;
+            }
+          }
+          if (listedEntries.length < 1000) break;
+        }
+        return null;
+      };
+      const listError = await collectFiles(schoolId);
+      if (listError) {
+        console.error(`Could not list ${bucket} files for organization deletion.`, listError);
+        return jsonResponse({ error: "団体の添付ファイルを確認できなかったため、削除を中止しました。" }, 500);
+      }
+      storagePaths.set(bucket, files);
+    }
+
+    const { data: feedback, error: feedbackError } = await serviceClient
+      .from("account_deletion_feedback")
+      .insert({ reason, details: details.trim() })
+      .select("id")
+      .single();
+    if (feedbackError || !feedback) {
+      if (feedbackError) console.error("Could not save organization deletion feedback.", feedbackError);
+      return jsonResponse({ error: "削除理由を保存できなかったため、団体を削除できませんでした。" }, 500);
+    }
+
+    for (const bucket of storageBuckets) {
+      const files = storagePaths.get(bucket) || [];
+      for (let offset = 0; offset < files.length; offset += 100) {
+        const { error } = await serviceClient.storage.from(bucket).remove(files.slice(offset, offset + 100));
+        if (error) {
+          console.error(`Could not remove ${bucket} files for organization deletion.`, error);
+          const { error: feedbackCleanupError } = await serviceClient
+            .from("account_deletion_feedback")
+            .delete()
+            .eq("id", feedback.id);
+          if (feedbackCleanupError) console.error("Could not remove feedback after storage cleanup failed.", feedbackCleanupError);
+          return jsonResponse({ error: "添付ファイルの削除に失敗したため、団体データの削除を中止しました。時間をおいて再度お試しください。" }, 500);
+        }
+      }
+    }
+
+    const { data: orphanedUserIds, error: deleteDataError } = await serviceClient.rpc("delete_school_data", {
+      p_school_id: schoolId,
+      p_owner_id: authData.user.id,
+      p_dry_run: false,
+    });
+    if (deleteDataError || !Array.isArray(orphanedUserIds) || !orphanedUserIds.every((id) => typeof id === "string")) {
+      if (deleteDataError) console.error("Could not delete organization data.", deleteDataError);
+      const { error: feedbackCleanupError } = await serviceClient
+        .from("account_deletion_feedback")
+        .delete()
+        .eq("id", feedback.id);
+      if (feedbackCleanupError) console.error("Could not remove feedback after organization deletion failed.", feedbackCleanupError);
+      const isOwnershipConflict = deleteDataError?.message.includes("他の団体");
+      return jsonResponse({
+        error: isOwnershipConflict
+          ? deleteDataError?.message || "他団体の管理者を引き継いでください。"
+          : "団体データの削除を完了できませんでした。添付ファイルは削除済みのため、時間をおいて再度お試しください。",
+      }, isOwnershipConflict ? 409 : 500);
+    }
+
+    let cleanupFailures = 0;
+    const ownerAccountWillBeDeleted = orphanedUserIds.includes(authData.user.id);
+    for (const userId of orphanedUserIds.filter((id) => id !== authData.user.id)) {
+      const { error } = await serviceClient.auth.admin.deleteUser(userId);
+      if (error) {
+        cleanupFailures += 1;
+        console.error("Could not delete an account without any remaining organization memberships.", error);
+      }
+    }
+    let ownerAccountCleanupFailed = false;
+    if (ownerAccountWillBeDeleted) {
+      const { error } = await serviceClient.auth.admin.deleteUser(authData.user.id);
+      if (error) {
+        cleanupFailures += 1;
+        ownerAccountCleanupFailed = true;
+        console.error("Could not delete the organization owner's account.", error);
+      }
+    }
+
+    return jsonResponse({
+      ok: true,
+      ownerAccountDeleted: ownerAccountWillBeDeleted && !ownerAccountCleanupFailed,
+      ownerAccountCleanupFailed,
+      cleanupFailures,
+    });
+  }
   if (action === "delete-own-account") {
     const schoolId = typeof body.schoolId === "string" ? body.schoolId : "";
     const reason = typeof body.reason === "string" ? body.reason : "";

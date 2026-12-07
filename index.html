@@ -1156,7 +1156,7 @@ function renderAdmin() {
           <section class="panel"><div class="panel-head"><div><div class="panel-title">連絡する</div><div class="panel-note">全体または個人あてに送れます</div></div></div><div class="panel-body"><button class="primary-button" type="button" data-action="compose-notice" style="width:100%">連絡する</button></div></section>
           ${ownerPanel}
         </div></div>
-        <section class="panel account-delete-panel"><div class="panel-head"><div><div class="panel-title">アカウントを消去</div><div class="panel-note">取り消すことはできません</div></div></div><div class="panel-body"><p class="account-delete-copy">アカウントとプロフィール、すべての団体への所属が削除されます。団体の予定や連絡など、共有データは残り、あなたの投稿者情報は匿名化されます。管理者である団体に他の管理者がいない場合は、先に別の管理者を設定してください。${demoActive ? '<br>デモ画面では実際のアカウント削除はできません。' : ''}</p><button type="button" class="danger-button" data-action="start-account-deletion" ${demoActive ? 'disabled' : ''}>アカウントを消去する</button></div></section>`;
+        <section class="panel account-delete-panel"><div class="panel-head"><div><div class="panel-title">${data.isOwner ? '組織アカウントを消去' : 'アカウントを消去'}</div><div class="panel-note">取り消すことはできません</div></div></div><div class="panel-body"><p class="account-delete-copy">${data.isOwner ? 'この団体の予定・連絡・楽譜・備品・設定・所属をすべて削除します。この団体だけに所属する部員のアカウントも削除されます。あなたが他団体に所属していない場合は、あなたのアカウントも削除されます。他団体にも所属する人のアカウントと他団体のデータは維持されます。' : 'アカウントとプロフィール、すべての団体への所属が削除されます。団体の予定や連絡など、共有データは残り、あなたの投稿者情報は匿名化されます。管理者である団体に他の管理者がいない場合は、先に別の管理者を設定してください。'}${demoActive ? '<br>デモ画面では実際の削除はできません。' : ''}</p><button type="button" class="danger-button" data-action="start-account-deletion" ${demoActive ? 'disabled' : ''}>${data.isOwner ? '組織と全データを削除する' : 'アカウントを消去する'}</button></div></section>`;
 
 
       const previewTitle = content.querySelector('#themePreview strong');
@@ -1460,10 +1460,16 @@ function renderAdmin() {
       ['other', 'その他']
     ];
     function openAccountDeletionStart() {
-      openModal('アカウントの削除確認', `<form id="accountDeleteStartForm"><p class="account-delete-copy">この操作を行うと、アカウントとプロフィール、すべての団体への所属が削除され、ログインできなくなります。共有された予定や連絡は団体に残り、投稿者情報は匿名化されます。この操作は取り消せません。</p><label class="recipient-row"><input type="checkbox" required><span>削除される情報と、取り消せないことを確認しました。</span></label><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="danger-button">削除手続きへ進む</button></div></form>`);
+      const copy = data.isOwner
+        ? `「${escapeHtml(data.schoolName)} ${escapeHtml(data.clubName)}」と、その団体の予定・連絡・楽譜・備品・設定・所属をすべて削除します。この団体にしか所属していない部員のアカウントも削除します。あなたが他団体に所属していない場合は、あなたのアカウントも削除されます。他団体にも所属する人のアカウントと他団体のデータは維持します。添付写真・音源も削除され、復元できません。`
+        : 'この操作を行うと、アカウントとプロフィール、すべての団体への所属が削除され、ログインできなくなります。共有された予定や連絡は団体に残り、投稿者情報は匿名化されます。この操作は取り消せません。';
+      openModal(data.isOwner ? '組織アカウントの削除確認' : 'アカウントの削除確認', `<form id="accountDeleteStartForm"><p class="account-delete-copy">${copy}</p><label class="recipient-row"><input type="checkbox" required><span>削除される情報と、取り消せないことを確認しました。</span></label><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="danger-button">${data.isOwner ? '組織削除の確認へ進む' : '削除手続きへ進む'}</button></div></form>`);
     }
     function openAccountDeletionFeedback() {
-      openModal('退会理由と最終確認', `<form id="accountDeleteForm" class="field-grid"><div class="field full"><label>削除を決めた理由（必須）</label><div class="delete-reasons">${accountDeletionReasons.map(([value, label]) => `<label class="delete-reason"><input type="radio" name="deletionReason" value="${value}" required><span>${label}</span></label>`).join('')}</div></div><div class="field full"><label for="deletionDetails">差し支えなければ、詳しい理由をお聞かせください（任意）</label><textarea id="deletionDetails" maxlength="1000" placeholder="改善の参考にさせていただきます"></textarea><div class="panel-note">回答はアカウント情報と紐づけずに保存します。個人情報は入力しないでください。</div></div><div class="field full"><label for="deletionConfirmName">確認のため、氏名「${escapeHtml(data.userName)}」を入力してください</label><input id="deletionConfirmName" required autocomplete="off"></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="danger-button">アカウントを完全に削除する</button></div></div></form>`);
+      const prompt = data.isOwner
+        ? `団体名「${escapeHtml(data.schoolName)} ${escapeHtml(data.clubName)}」をそのまま入力してください`
+        : `確認のため、氏名「${escapeHtml(data.userName)}」を入力してください`;
+      openModal(data.isOwner ? '団体削除の理由と最終確認' : '退会理由と最終確認', `<form id="accountDeleteForm" class="field-grid"><div class="field full"><label>削除を決めた理由（必須）</label><div class="delete-reasons">${accountDeletionReasons.map(([value, label]) => `<label class="delete-reason"><input type="radio" name="deletionReason" value="${value}" required><span>${label}</span></label>`).join('')}</div></div><div class="field full"><label for="deletionDetails">差し支えなければ、詳しい理由をお聞かせください（任意）</label><textarea id="deletionDetails" maxlength="1000" placeholder="改善の参考にさせていただきます"></textarea><div class="panel-note">回答はアカウント情報と紐づけずに保存します。個人情報は入力しないでください。</div></div><div class="field full"><label for="deletionConfirmName">${prompt}</label><input id="deletionConfirmName" required autocomplete="off"></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="danger-button">${data.isOwner ? '団体と全データを完全に削除する' : 'アカウントを完全に削除する'}</button></div></div></form>`);
     }
     function openEquipmentItemModal(item = null) {
       openModal(item ? '備品を編集' : '備品を追加', `<form id="equipItemForm" data-id="${item ? escapeHtml(item.id) : ''}" class="field-grid"><div class="field full"><label for="equipName">備品名</label><input id="equipName" required maxlength="40" autocomplete="off" value="${item ? escapeHtml(item.name) : ''}" placeholder="例：譜面台、メトロノーム"></div><div class="field full"><label for="equipTotal">持っている個数</label><input id="equipTotal" type="number" inputmode="numeric" min="1" max="9999" required value="${item ? item.total_count : ''}" placeholder="例：20"></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">${item ? '変更を保存' : '追加する'}</button></div></div>${item ? `<div class="field full" style="border-top:1px solid var(--line);padding-top:14px"><button type="button" class="danger-button" data-action="equip-delete" data-item-id="${escapeHtml(item.id)}">この備品を削除</button></div>` : ''}</form>`);
@@ -2118,22 +2124,41 @@ function renderAdmin() {
         const reason = String(values.get('deletionReason') || '');
         const details = document.getElementById('deletionDetails').value.trim();
         const confirmName = document.getElementById('deletionConfirmName').value;
+        const deletingOrganization = data.isOwner;
+        const expectedName = deletingOrganization ? `${data.schoolName} ${data.clubName}` : data.userName;
         if (!accountDeletionReasons.some(([value]) => value === reason)) {
           showToast('削除理由を選択してください。');
           return;
         }
-        if (confirmName !== data.userName) {
-          showToast('氏名が一致しません。入力内容をご確認ください。');
+        if (confirmName !== expectedName) {
+          showToast(deletingOrganization ? '団体名が一致しません。入力内容をご確認ください。' : '氏名が一致しません。入力内容をご確認ください。');
           return;
         }
-        if (!window.confirm('このアカウントを完全に削除します。この操作は取り消せません。よろしいですか？')) return;
+        const finalConfirmation = deletingOrganization
+          ? `「${expectedName}」と団体の全データを削除します。団体だけに所属する部員のアカウントも対象です。この操作は取り消せません。実行しますか？`
+          : 'このアカウントを完全に削除します。この操作は取り消せません。よろしいですか？';
+        if (!window.confirm(finalConfirmation)) return;
         submitButton.disabled = true;
         try {
           const { data: result, error } = await supabaseClient.functions.invoke('manage-member', {
-            body: { action: 'delete-own-account', schoolId: data.schoolId, reason, details, confirmName }
+            body: {
+              action: deletingOrganization ? 'delete-organization' : 'delete-own-account',
+              schoolId: data.schoolId,
+              reason,
+              details,
+              confirmName
+            }
           });
           if (error) throw error;
           if (result?.error) throw new Error(result.error);
+          if (deletingOrganization && !result?.ownerAccountDeleted && !result?.ownerAccountCleanupFailed) {
+            closeModal();
+            await loadWorkspace(currentSession.user);
+            showToast(result?.cleanupFailures
+              ? `団体を削除しました。一部の部員アカウントを削除できませんでした（${result.cleanupFailures}名）。`
+              : '団体と所属データを削除しました。');
+            return;
+          }
           const { error: signOutError } = await realSupabaseClient.auth.signOut({ scope: 'local' });
           if (signOutError) console.error('Could not clear the deleted account session.', signOutError);
           currentSession = null;
@@ -2144,7 +2169,13 @@ function renderAdmin() {
           authMode = 'signin';
           closeModal();
           render();
-          showToast('アカウントを削除しました。ご利用ありがとうございました。');
+          if (deletingOrganization && result?.ownerAccountCleanupFailed) {
+            showToast('団体データは削除されましたが、アカウントの削除は完了しませんでした。サポートへお問い合わせください。');
+          } else if (deletingOrganization && result?.cleanupFailures) {
+            showToast(`団体は削除されました。一部の部員アカウントを削除できませんでした（${result.cleanupFailures}名）。`);
+          } else {
+            showToast(deletingOrganization ? '団体とアカウントを削除しました。' : 'アカウントを削除しました。ご利用ありがとうございました。');
+          }
         } catch (error) {
           submitButton.disabled = false;
           showDatabaseError(error);
