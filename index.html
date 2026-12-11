@@ -373,6 +373,14 @@
     .auth-message { margin: 8px 0 20px; color: var(--muted); font-size: 12px; }
     .auth-error { margin-top: 13px; color: #b65743; font-size: 11px; }
     .auth-panel .primary-button { width: 100%; }
+    .auth-provider-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+    .auth-provider-button { min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+    .auth-provider-button:hover { border-color: #b4c8bd; background: #fbfcfa; }
+    .auth-provider-mark { font-size: 16px; font-weight: 700; }
+    .auth-provider-mark.google { color: #4285f4; }
+    .auth-provider-mark.microsoft { color: #0078d4; }
+    .auth-divider { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; color: var(--muted); font-size: 11px; }
+    .auth-divider::before, .auth-divider::after { height: 1px; flex: 1; background: var(--line); content: ""; }
     .auth-mode-options { display: grid; gap: 8px; }
     .auth-mode-option { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfa; }
     .auth-mode-option input { margin-top: 3px; }
@@ -546,7 +554,7 @@
     let authMessage = '';
     let authMode = 'signin';
     let signupType = 'create';
-    let pendingVerifyEmail = '';
+    let pendingConfirmationEmail = '';
     let activePage = 'home';
     let calendarDate = new Date();
     let selectedDate = dayKey(new Date());
@@ -567,6 +575,12 @@
     const modalBackdrop = document.getElementById('modalBackdrop');
     const modal = document.getElementById('modal');
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
+    const isDummyEmail = value => {
+      const domain = String(value).trim().toLowerCase().split('@').pop();
+      return ['example.com', 'example.org', 'example.net', 'test.com', 'test.org', 'invalid'].some(
+        blocked => domain === blocked || domain.endsWith(`.${blocked}`)
+      );
+    };
     const dateLabel = value => new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' }).format(new Date(`${value}T12:00:00`));
     const initials = name => name.replace(/\s/g, '').slice(0,1);
     const setTheme = () => {
@@ -808,13 +822,14 @@
       const organizationFields = '<div class="field full"><label for="authSchoolName">学校名</label><input id="authSchoolName" name="schoolName" autocomplete="organization" placeholder="例：青葉高校" required></div><div class="field full"><label for="authClubName">部活・団体名</label><input id="authClubName" name="clubName" placeholder="例：吹奏楽部" required></div>';
       const memberFields = '<div class="field"><label for="authGrade">現在の学年</label><select id="authGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="authPartPrimary">メインパート</label><input id="authPartPrimary" name="partPrimary" autocomplete="off" placeholder="例：Alto Sax" required></div><div class="field"><label for="authPartSecondary">サブパート（任意）</label><input id="authPartSecondary" name="partSecondary" autocomplete="off" placeholder="例：Piano"></div><div class="field full"><label for="authInviteCode">招待コード</label><input id="authInviteCode" name="inviteCode" autocomplete="off" autocapitalize="characters" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" placeholder="12桁のコード" required></div><div class="field full"><label for="authFullName">氏名</label><input id="authFullName" name="fullName" autocomplete="name" required></div>';
       const signupFields = registering ? `${registrationOptions}${signupType === 'create' ? organizationFields : memberFields}` : '';
-      if (!signedIn && pendingVerifyEmail) {
-        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールアドレスの確認</h1><p class="auth-message">${escapeHtml(pendingVerifyEmail)} に確認コード（6桁）を送信しました。メールに書かれたコードを入力してください。宛先が違う場合は「やり直す」から入力し直してください。</p><form id="verifyForm" class="field-grid"><div class="field full"><label for="verifyCode">確認コード</label><input id="verifyCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="6桁の数字" required></div><div class="field full"><button class="primary-button" type="submit">確認して登録を完了</button></div></form><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="resend-code">コードを再送する</button><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="cancel-verify">やり直す</button><div class="auth-error" id="authError"></div></section>`;
+      if (!signedIn && pendingConfirmationEmail) {
+        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールアドレスの確認</h1><p class="auth-message">${escapeHtml(pendingConfirmationEmail)} に確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。</p><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="cancel-confirmation">ログイン画面に戻る</button></section>`;
         return;
       }
       const signedInActions = '<button class="secondary-button" data-auth-action="sign-out">ログアウト</button>';
+      const authProviderButtons = '<div class="auth-provider-buttons"><button type="button" class="auth-provider-button" data-auth-action="google-auth"><span class="auth-provider-mark google" aria-hidden="true">G</span>Googleでログイン</button><button type="button" class="auth-provider-button" data-auth-action="microsoft-auth"><span class="auth-provider-mark microsoft" aria-hidden="true">M</span>Microsoftでログイン</button></div><div class="auth-divider">またはメールアドレス</div>';
       const authForm = `<form id="authForm" class="field-grid">${signupFields}<div class="field full"><label for="authEmail">メールアドレス</label><input id="authEmail" name="email" type="email" autocomplete="email" required></div><div class="field full"><label for="authPassword">パスワード</label><input id="authPassword" name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}" minlength="6" required></div><div class="field full"><button class="primary-button" type="submit">${registering ? '登録する' : 'ログイン'}</button></div></form><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="toggle-mode">${registering ? 'ログイン画面に戻る' : '新規部員登録'}</button>${registering ? '' : '<button type="button" class="demo-button" data-auth-action="start-demo">▶　デモ画面を試す（登録不要）</button><p class="demo-hint">架空の部活データで、そのまま体験できます</p>'}`;
-      document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${registering && signupType === 'create' ? '<div class="create-tip"><strong>はじめに：</strong>顧問の先生や代表者が、まず<strong>部活専用のGoogleアカウント（Gmailアドレス）</strong>を新しく取得し、そのアドレスで登録してください。登録後、ホーム画面下部の<strong>招待コード（リンク）</strong>をLINEグループ等に送れば、部員が参加できます。</div>' : ''}${signedIn ? signedInActions : authForm}<div class="auth-error" id="authError"></div>${signedIn ? '' : `<p class="guide-row">${guideLinkMarkup()}</p>`}</section>`;
+      document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${signedIn ? signedInActions : `${authProviderButtons}${registering && signupType === 'create' ? '<div class="create-tip"><strong>はじめに：</strong>顧問の先生や代表者が、まず<strong>部活専用のGoogleアカウント（Gmailアドレス）</strong>を新しく取得し、そのアドレスで登録してください。登録後、ホーム画面下部の<strong>招待コード（リンク）</strong>をLINEグループ等に送れば、部員が参加できます。</div>' : ''}${authForm}`}<div class="auth-error" id="authError"></div>${signedIn ? '' : `<p class="guide-row">${guideLinkMarkup()}</p>`}</section>`;
     }
     function handleWorkspaceError(error) {
       console.error('Supabase workspace load failed', error);
@@ -909,6 +924,7 @@
     });
     async function applySession(session) {
       currentSession = session;
+      if (session?.user) pendingConfirmationEmail = '';
       if (realtimeChannel) { supabaseClient.removeChannel(realtimeChannel); realtimeChannel = null; }
       currentProfile = null;
       loadSequence++;
@@ -1739,13 +1755,36 @@ function renderAdmin() {
         <button type="button" class="contact-option" data-form="lost"><span class="contact-option-icon">⌕</span><span class="settings-action-main"><span class="settings-action-title">落とし物を報告</span><br><span class="settings-action-note">落とした物・見つけた物を報告する</span></span><span aria-hidden="true">→</span></button>
       </div>`);
     }
-    function handleClick(event) {
+    async function handleClick(event) {
       const target = event.target.closest('button, a, .calendar-day');
       if (!target) return;
-      if (target.dataset.authAction === 'cancel-verify') { pendingVerifyEmail = ''; authMode = 'signup'; authMessage = ''; renderAuthGate(); return; }
-      if (target.dataset.authAction === 'resend-code') {
-        supabaseClient.auth.resend({ type: 'signup', email: pendingVerifyEmail })
-          .then(({ error }) => showToast(error ? '再送に失敗しました。しばらくしてからお試しください。' : '確認コードを再送しました'));
+      if (target.dataset.authAction === 'cancel-confirmation') {
+        pendingConfirmationEmail = '';
+        authMode = 'signin';
+        authMessage = '';
+        renderAuthGate();
+        return;
+      }
+      if (target.dataset.authAction === 'google-auth' || target.dataset.authAction === 'microsoft-auth') {
+        target.disabled = true;
+        const authError = document.getElementById('authError');
+        if (authError) authError.textContent = '';
+        try {
+          const result = target.dataset.authAction === 'google-auth'
+            ? await supabaseClient.auth.signInWithOAuth({
+              provider: 'google',
+              options: { redirectTo: window.location.origin }
+            })
+            : await supabaseClient.auth.signInWithOAuth({
+              provider: 'azure',
+              options: { redirectTo: window.location.origin, scopes: 'email profile openid' }
+            });
+          const { error } = result;
+          if (error) throw error;
+        } catch (error) {
+          if (authError) authError.textContent = error.message || 'Googleでの認証に失敗しました。';
+          target.disabled = false;
+        }
         return;
       }
       if (target.dataset.authAction === 'start-demo') { startDemo(); return; }
@@ -2217,20 +2256,6 @@ function renderAdmin() {
         } catch (error) { showDatabaseError(error); }
         return;
       }
-      if (form.id === 'verifyForm') {
-        const authError = document.getElementById('authError');
-        if (authError) authError.textContent = '';
-        try {
-          const token = String(new FormData(form).get('code') || '').trim();
-          const { data: verified, error } = await supabaseClient.auth.verifyOtp({ email: pendingVerifyEmail, token, type: 'signup' });
-          if (error) throw error;
-          pendingVerifyEmail = '';
-          await applySession(verified.session);
-        } catch (error) {
-          if (authError) authError.textContent = 'コードが正しくないか、有効期限が切れています。';
-        }
-        return;
-      }
       if (form.id === 'authForm') {
         const values = new FormData(form);
         const email = String(values.get('email') || '').trim();
@@ -2238,6 +2263,7 @@ function renderAdmin() {
         const authError = document.getElementById('authError');
         if (authError) authError.textContent = '';
         try {
+          if (isDummyEmail(email)) throw new Error('example.com などのダミーアドレスは使用できません。');
           if (authMode === 'signup') {
             const registrationMode = String(values.get('registrationMode') || '');
             const metadata = { registration_mode: registrationMode };
@@ -2256,14 +2282,19 @@ function renderAdmin() {
             } else {
               throw new Error('登録方法を選択してください。');
             }
-            const { data: signUpData, error } = await supabaseClient.auth.signUp({ email, password, options: { data: metadata } });
+            const { data: signUpData, error } = await supabaseClient.auth.signUp({
+              email,
+              password,
+              options: { data: metadata, emailRedirectTo: window.location.origin }
+            });
             if (error) throw error;
-            if (signUpData.session) await applySession(signUpData.session);
-            else {
-              pendingVerifyEmail = email;
-              authMessage = '';
-              renderAuthGate();
+            if (signUpData.session) {
+              const { error: signOutError } = await supabaseClient.auth.signOut({ scope: 'local' });
+              if (signOutError) throw signOutError;
             }
+            pendingConfirmationEmail = email;
+            authMessage = '';
+            renderAuthGate();
           } else {
             const { data: signInData, error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (error) throw error;
