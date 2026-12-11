@@ -2182,6 +2182,7 @@ function renderAdmin() {
           const { data: result, error } = await supabaseClient.functions.invoke('manage-member', {
             body: {
               action: deletingOrganization ? 'delete-organization' : 'delete-own-account',
+              targetUserId: currentSession.user.id,
               schoolId: data.schoolId,
               reason,
               details,
