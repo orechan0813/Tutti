@@ -219,6 +219,9 @@
     .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(20, 38, 32, .42); }
     .modal-backdrop.open { display: flex; }
     .modal { width: min(520px, 100%); max-height: min(90vh, 760px); overflow: auto; background: white; border-radius: 12px; box-shadow: 0 25px 80px rgba(14,32,25,.22); animation: rise .2s ease-out; }
+    .privacy-policy-frame { display: block; width: 100%; height: min(58vh, 560px); min-height: 300px; border: 1px solid var(--line); border-radius: 8px; background: #f9fafb; }
+    .privacy-policy-status { margin: 10px 0; color: var(--muted); font-size: 12px; }
+    .privacy-policy-done { width: 100%; }
     .modal-backdrop.bottom-sheet-open { align-items: flex-end; padding: 0; }
     .bottom-sheet-open .modal { width: min(560px, 100%); max-height: min(82vh, 680px); border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-rise .24s ease-out; }
     .bottom-sheet-open .modal-head { padding-top: 20px; }
@@ -574,6 +577,8 @@
     const content = document.getElementById('content');
     const modalBackdrop = document.getElementById('modalBackdrop');
     const modal = document.getElementById('modal');
+    let privacyPolicyAccepted = false;
+    let privacyPolicyModalOpen = false;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
     const isDummyEmail = value => {
       const domain = String(value).trim().toLowerCase().split('@').pop();
@@ -810,6 +815,31 @@
     }
     const TUTTI_GUIDE_URL = "https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link";
     const guideLinkMarkup = () => `<a class="guide-link" href="${TUTTI_GUIDE_URL}" target="_blank" rel="noopener noreferrer">📖 使い方ガイド＆お問い合わせ</a>`;
+    function openRegistrationPolicy() {
+      privacyPolicyModalOpen = true;
+      openModal('プライバシーポリシーの確認', `<iframe class="privacy-policy-frame" id="registrationPrivacyPolicy" src="./privacy.html" title="Tutti プライバシーポリシー"></iframe><p class="privacy-policy-status" id="privacyPolicyStatus" aria-live="polite">本文を末尾までスクロールしてください。</p><button type="button" class="primary-button privacy-policy-done" data-auth-action="policy-done" disabled>読んで同意して閉じる</button>`);
+      const closeButton = modal.querySelector('[data-action="close-modal"]');
+      if (closeButton) closeButton.hidden = true;
+      const frame = document.getElementById('registrationPrivacyPolicy');
+      frame.addEventListener('load', () => {
+        const status = document.getElementById('privacyPolicyStatus');
+        const doneButton = modal.querySelector('[data-auth-action="policy-done"]');
+        try {
+          const policyDocument = frame.contentDocument;
+          if (!policyDocument.querySelector('main.container h1')) throw new Error('Policy content not found');
+          const updateReadState = () => {
+            const scroller = policyDocument.scrollingElement;
+            const readToEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+            doneButton.disabled = !readToEnd;
+            status.textContent = readToEnd ? '最後まで確認しました。同意して閉じることができます。' : '本文を末尾までスクロールしてください。';
+          };
+          frame.contentWindow.addEventListener('scroll', updateReadState);
+          updateReadState();
+        } catch {
+          status.textContent = 'プライバシーポリシーを読み込めませんでした。再読み込みしてお試しください。';
+        }
+      });
+    }
     function renderAuthGate() {
       const signedIn = Boolean(currentSession?.user);
       document.getElementById('authGate').hidden = false;
@@ -830,6 +860,7 @@
       const authProviderButtons = '<div class="auth-provider-buttons"><button type="button" class="auth-provider-button" data-auth-action="google-auth"><span class="auth-provider-mark google" aria-hidden="true">G</span>Googleでログイン</button><button type="button" class="auth-provider-button" data-auth-action="microsoft-auth"><span class="auth-provider-mark microsoft" aria-hidden="true">M</span>Microsoftでログイン</button></div><div class="auth-divider">またはメールアドレス</div>';
       const authForm = `<form id="authForm" class="field-grid">${signupFields}<div class="field full"><label for="authEmail">メールアドレス</label><input id="authEmail" name="email" type="email" autocomplete="email" required></div><div class="field full"><label for="authPassword">パスワード</label><input id="authPassword" name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}" minlength="6" required></div><div class="field full"><button class="primary-button" type="submit">${registering ? '登録する' : 'ログイン'}</button></div></form><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="toggle-mode">${registering ? 'ログイン画面に戻る' : '新規部員登録'}</button>${registering ? '' : '<button type="button" class="demo-button" data-auth-action="start-demo">▶　デモ画面を試す（登録不要）</button><p class="demo-hint">架空の部活データで、そのまま体験できます</p>'}`;
       document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${signedIn ? signedInActions : `${authProviderButtons}${registering && signupType === 'create' ? '<div class="create-tip"><strong>はじめに：</strong>顧問の先生や代表者が、まず<strong>部活専用のGoogleアカウント（Gmailアドレス）</strong>を新しく取得し、そのアドレスで登録してください。登録後、ホーム画面下部の<strong>招待コード（リンク）</strong>をLINEグループ等に送れば、部員が参加できます。</div>' : ''}${authForm}`}<div class="auth-error" id="authError"></div>${signedIn ? '' : `<p class="guide-row">${guideLinkMarkup()}</p>`}</section>`;
+      if (registering && !privacyPolicyAccepted && !privacyPolicyModalOpen) openRegistrationPolicy();
     }
     function handleWorkspaceError(error) {
       console.error('Supabase workspace load failed', error);
@@ -1209,7 +1240,7 @@ function renderAdmin() {
       openModal(title, body);
       modalBackdrop.classList.add('bottom-sheet-open');
     }
-    function closeModal() { modalBackdrop.classList.remove('open', 'bottom-sheet-open'); }
+    function closeModal() { if (privacyPolicyModalOpen) return; modalBackdrop.classList.remove('open', 'bottom-sheet-open'); }
     const VAPID_PUBLIC_KEY = 'BGfiJclLoCvmkqoww9cDmqAaKNfatxK1nOAcV8H0v5ezqdu_iJFAJbfzBJaglac1FSSTXjzHl6E1wNR7wnCfni0';
     let pushState = 'checking';
     let pushSyncedUserId = null;
@@ -1758,6 +1789,13 @@ function renderAdmin() {
     async function handleClick(event) {
       const target = event.target.closest('button, a, .calendar-day');
       if (!target) return;
+      if (target.dataset.authAction === 'policy-done') {
+        if (target.disabled) return;
+        privacyPolicyAccepted = true;
+        privacyPolicyModalOpen = false;
+        closeModal();
+        return;
+      }
       if (target.dataset.authAction === 'cancel-confirmation') {
         pendingConfirmationEmail = '';
         authMode = 'signin';
@@ -1766,6 +1804,10 @@ function renderAdmin() {
         return;
       }
       if (target.dataset.authAction === 'google-auth' || target.dataset.authAction === 'microsoft-auth') {
+        if (authMode === 'signup' && !privacyPolicyAccepted) {
+          if (!privacyPolicyModalOpen) openRegistrationPolicy();
+          return;
+        }
         target.disabled = true;
         const authError = document.getElementById('authError');
         if (authError) authError.textContent = '';
@@ -2119,8 +2161,8 @@ function renderAdmin() {
       showToast(`再生中：${song.title}`);
     }
     document.addEventListener('click', handleClick);
-    modalBackdrop.addEventListener('click', event => { if(event.target===modalBackdrop) closeModal(); });
-    document.addEventListener('keydown', event => { if(event.key==='Escape') closeModal(); });
+    modalBackdrop.addEventListener('click', event => { if(event.target===modalBackdrop && !privacyPolicyModalOpen) closeModal(); });
+    document.addEventListener('keydown', event => { if(event.key==='Escape' && !privacyPolicyModalOpen) closeModal(); });
     document.addEventListener('change', event => {
       if (event.target.name === 'registrationMode') { signupType = event.target.value; renderAuthGate(); return; }
       if(event.target.id==='lostPhoto' && event.target.files[0]) { const reader=new FileReader();reader.onload=()=>{const preview=document.getElementById('lostPreview');preview.src=reader.result;preview.style.display='block';};reader.readAsDataURL(event.target.files[0]); }
@@ -2258,6 +2300,10 @@ function renderAdmin() {
         return;
       }
       if (form.id === 'authForm') {
+        if (authMode === 'signup' && !privacyPolicyAccepted) {
+          if (!privacyPolicyModalOpen) openRegistrationPolicy();
+          return;
+        }
         const values = new FormData(form);
         const email = String(values.get('email') || '').trim();
         const password = String(values.get('password') || '');
