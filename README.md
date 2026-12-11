@@ -39,6 +39,13 @@ supabase functions deploy manage-member
 supabase functions deploy join-group
 ```
 
+組織アカウント削除では、`index.html` が `manage-member` Function に
+`action: "delete-organization"` と `schoolId` を送信します。対応する分岐は
+`supabase/functions/manage-member/index.ts` に実装されています。
+実行時に `Unsupported action` が返る場合は、フロントエンドが接続するSupabase
+プロジェクトに最新のFunctionがデプロイされていません。`manage-member` を
+再デプロイしてください。VercelへのデプロイだけではEdge Functionは更新されません。
+
 Supabase DashboardのEdge Function Secretsに次の値を登録してください。
 
 `manage-member` Functionは同じ団体の管理者だけに所属ごとの部員情報編集と除籍を許可します。
