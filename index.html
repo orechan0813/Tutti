@@ -394,6 +394,7 @@
     .coach-highlight { position: relative !important; z-index: 121 !important; outline: 4px solid #fff !important; outline-offset: 4px; box-shadow: 0 0 0 8px rgba(255,255,255,.25) !important; }
     .coach-tooltip { position: fixed; z-index: 122; width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; border: 1px solid rgba(255,255,255,.65); border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 18px 55px rgba(0,0,0,.3); }
     .coach-tooltip.centered { top: 50%; left: 50%; transform: translate(-50%,-50%); }
+    .coach-tooltip.waiting { top: auto; right: 16px; bottom: calc(90px + env(safe-area-inset-bottom)); left: 16px; width: min(360px, calc(100vw - 32px)); margin: 0 auto; transform: none; }
     .coach-progress { margin-bottom: 7px; color: var(--green); font-size: 11px; font-weight: 700; }
     .coach-title { margin: 0; font-size: 17px; line-height: 1.5; }
     .coach-copy { margin: 8px 0 0; color: #53625a; font-size: 13px; line-height: 1.8; }
@@ -585,6 +586,8 @@
     let activePage = 'home';
     let coachmark = { active: false, step: 0, stage: '' };
     let coachmarkTarget = null;
+    let coachmarkTransitionTimer = null;
+    let coachmarkThemeSaveInProgress = false;
     let calendarDate = new Date();
     let selectedDate = dayKey(new Date());
     let selectedReason = '体調不良';
@@ -1259,7 +1262,7 @@ function renderAdmin() {
           </section>
 
           <section class="panel"><div class="panel-head"><div><div class="panel-title">部員管理</div><div class="panel-note">学年、パートの順に表示</div></div><span class="panel-note">${data.members.length}名</span></div><div class="panel-body">${memberGroups || '<div class="empty-state">部員はいません。</div>'}</div></section>
-          <section class="panel"><div class="panel-head"><div><div class="panel-title">団体の配色・書体</div><div class="panel-note">背景色・文字色・書体を設定します</div></div></div><div class="panel-body"><div class="theme-preview" id="themePreview"><strong>青葉高校 吹奏楽部</strong><span>この団体のテーマプレビュー</span></div><div class="theme-controls"><label class="color-field">背景色 <input type="color" id="themePage" value="${escapeHtml(data.theme.page)}"></label><label class="color-field">文字色 <input type="color" id="themeInk" value="${escapeHtml(data.theme.ink)}"></label></div><div class="theme-help">色選択画面で色相・彩度・明度を調整できます。</div><div class="field" style="margin-top:12px"><label for="themeFont">書体</label><select id="themeFont"><option ${data.theme.font==='DM Sans'?'selected':''}>DM Sans</option><option ${data.theme.font==='Noto Sans JP'?'selected':''}>Noto Sans JP</option></select></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="primary-button" data-action="save-theme">テーマを保存</button></div></div></section>
+          <section class="panel" id="themeColorSection"><div class="panel-head"><div><div class="panel-title">団体の配色・書体</div><div class="panel-note">背景色・文字色・書体を設定します</div></div></div><div class="panel-body"><div class="theme-preview" id="themePreview"><strong>青葉高校 吹奏楽部</strong><span>この団体のテーマプレビュー</span></div><div class="theme-controls"><label class="color-field">背景色 <input type="color" id="themePage" value="${escapeHtml(data.theme.page)}"></label><label class="color-field">文字色 <input type="color" id="themeInk" value="${escapeHtml(data.theme.ink)}"></label></div><div class="theme-help">色選択画面で色相・彩度・明度を調整できます。</div><div class="field" style="margin-top:12px"><label for="themeFont">書体</label><select id="themeFont"><option ${data.theme.font==='DM Sans'?'selected':''}>DM Sans</option><option ${data.theme.font==='Noto Sans JP'?'selected':''}>Noto Sans JP</option></select></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="primary-button" data-action="save-theme">テーマを保存</button></div></div></section>
         </div><div class="stack">
           ${renderHistoryLauncher()}
           <section class="panel"><div class="panel-head"><div><div class="panel-title">練習予定を作成</div><div class="panel-note">カレンダーとホームに表示</div></div></div><div class="panel-body"><form id="eventForm" class="field-grid"><div class="field full"><label for="eventDate">日付</label><input id="eventDate" type="date" required value="${shiftDay(1)}"></div><div class="field full"><label>活動時間（任意）</label><div id="schedTimes-create"></div></div><div class="field full"><label for="eventTitle">練習内容</label><input id="eventTitle" required placeholder="例：合奏練習"></div><div class="field full"><label for="eventPlace">場所</label><input id="eventPlace" required placeholder="例：音楽室"></div><div class="field full"><label for="eventDetail">詳細</label><input id="eventDetail" placeholder="練習内容など"></div><div class="field full"><label>タイムテーブル（任意）</label><div id="schedMenus-create"></div><div class="panel-note" style="margin-top:6px">メニューを追加しなければ、これまでどおり活動枠だけが表示されます。</div></div><div class="field full"><button class="primary-button" type="submit">予定を追加</button></div></form></div></section>
@@ -1289,6 +1292,12 @@ function renderAdmin() {
     }
     document.addEventListener('change', event => {
       if (event.target && event.target.id === 'recipientAll') document.querySelectorAll('input[name="noticeRecipient"]').forEach(box => { box.checked = event.target.checked; });
+      if (event.target?.matches?.('#themePage, #themeInk')
+        && coachmark.active && coachmark.stage === 'theme' && !coachmarkThemeSaveInProgress) {
+        const page = document.getElementById('themePage')?.value;
+        const ink = document.getElementById('themeInk')?.value;
+        if (page !== data.theme.page || ink !== data.theme.ink) saveTheme().catch(showDatabaseError);
+      }
     });
     function showToast(message) {
       const toast = document.getElementById('toast'); toast.textContent = message; toast.classList.add('show');
@@ -1594,49 +1603,56 @@ function renderAdmin() {
         tooltip.hidden = true;
         return;
       }
-      backdrop.hidden = false;
+      const waitingForEquipment = coachmark.stage === 'equipment-entry';
+      backdrop.hidden = waitingForEquipment;
       tooltip.hidden = false;
+      tooltip.classList.toggle('waiting', waitingForEquipment);
       tooltip.style.left = '';
       tooltip.style.top = '';
-      const copy = coachmark.step === 1
-        ? { title: 'まずは1つだけ登録してみよう！', body: '空っぽだと他の部員がびっくりしちゃうので、まずは「次の練習日」や「メトロノーム」などを1つ入れてみましょう。' }
-        : { title: '準備完了！招待リンクをコピーしよう', body: 'ここから部員用の招待リンクを発行・コピーできます。' };
-      let actions = '<button type="button" class="coach-skip" data-coach-action="skip">スキップ</button><button type="button" class="primary-button" data-coach-action="next">次へ</button>';
+      const copy = coachmark.stage === 'theme'
+        ? { title: 'まずは学校の色に着せ替えよう！', body: '好きなテーマカラーをタップすると、アプリ全体があなたの部活カラーに変わります！' }
+        : coachmark.stage === 'equipment-entry'
+          ? { title: '備品を1つだけ登録してみよう！', body: '備品を1つ保存すると、次のステップへ進みます。' }
+          : { title: '備品を1つだけ登録してみよう！', body: 'タップして『メトロノーム』や『譜面台』を1つ登録してみましょう。画面にデータが入ると部員にも使い方が伝わりやすくなります！' };
+      let actions = '<button type="button" class="coach-skip" data-coach-action="skip">スキップ</button>';
       if (coachmark.step === 3) {
         actions = '<button type="button" class="line-share-button" data-coach-action="line">LINEで幹部に送る</button><button type="button" class="secondary-button" data-coach-action="done">完了して始める</button>';
       }
-      tooltip.innerHTML = `<div class="coach-progress">${coachmark.step}/3</div><h2 class="coach-title" id="coachTitle">${coachmark.step === 3 ? 'まずは幹部（2〜3人）に送ってみよう！' : copy.title}</h2><p class="coach-copy">${coachmark.step === 3 ? 'いきなり部員全員じゃなくてOK！まずは部長やパートリーダーにLINEで送って、一緒に使い心地を試してみましょう。' : copy.body}</p><div class="coach-actions">${actions}</div>`;
-      const selector = coachmark.step === 1
-        ? '#tutorialEquipmentLink'
-        : coachmark.step === 2
-          ? coachmark.stage === 'settings' ? '#settingsTab' : '#tutorialInviteButton'
+      const completionTitle = '準備完了！まずは幹部（2〜3人）に送ってみよう！';
+      const completionBody = '色も変わって最初の備品も登録できました！まずは部長やパートリーダーにLINEで送って、一緒に触ってみましょう。';
+      tooltip.innerHTML = `<div class="coach-progress">${coachmark.step}/3</div><h2 class="coach-title" id="coachTitle">${coachmark.step === 3 ? completionTitle : copy.title}</h2><p class="coach-copy">${coachmark.step === 3 ? completionBody : copy.body}</p><div class="coach-actions">${actions}</div>`;
+      const selector = coachmark.stage === 'theme'
+        ? '#themeColorSection'
+        : coachmark.stage === 'equipment'
+          ? '#tutorialEquipmentLink'
           : '';
       coachmarkTarget = selector ? document.querySelector(selector) : null;
       if (coachmarkTarget) {
         coachmarkTarget.classList.add('coach-highlight');
-        if (selector === '#settingsTab') document.querySelector('.bottom-nav')?.classList.add('coach-nav-on-top');
-        if (selector === '#tutorialInviteButton') coachmarkTarget.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        coachmarkTarget.scrollIntoView({ block: 'center', behavior: 'smooth' });
       } else if (selector) {
         console.error(`Tutorial target not found: ${selector}`);
       }
       requestAnimationFrame(() => requestAnimationFrame(positionCoachmark));
     }
     function startCoachmark() {
-      coachmark = { active: true, step: 1, stage: 'equipment' };
-      activePage = 'activity';
+      clearTimeout(coachmarkTransitionTimer);
+      coachmark = { active: true, step: data.isAdmin ? 1 : 2, stage: data.isAdmin ? 'theme' : 'equipment' };
+      activePage = data.isAdmin ? 'admin' : 'activity';
       render();
       renderCoachmark();
     }
     function setCoachmarkStep(step, stage = '') {
+      clearTimeout(coachmarkTransitionTimer);
       coachmark.step = step;
       coachmark.stage = stage;
-      if (step === 2 && stage === 'invite') {
-        activePage = 'settings';
-        render();
-      }
+      if (step === 2) activePage = 'activity';
+      if (step === 3) activePage = 'settings';
+      render();
       renderCoachmark();
     }
     function finishCoachmark() {
+      clearTimeout(coachmarkTransitionTimer);
       try { localStorage.setItem(coachmarkStorageKey(), '1'); }
       catch (error) { console.error('Could not save tutorial completion state', error); showToast('チュートリアルの完了状態を保存できませんでした。'); }
       clearCoachmarkTarget();
@@ -1982,30 +1998,16 @@ function renderAdmin() {
       if (!target) return;
       if (coachmark.active) {
         if (target.dataset.coachAction === 'skip') { finishCoachmark(); return; }
-        if (target.dataset.coachAction === 'next') {
-          if (coachmark.step === 1) setCoachmarkStep(2, 'settings');
-          else if (coachmark.step === 2 && coachmark.stage === 'settings') setCoachmarkStep(2, 'invite');
-          else if (coachmark.step === 2) setCoachmarkStep(3);
-          return;
-        }
         if (target.dataset.coachAction === 'line') { shareInvitationToLine(); return; }
         if (target.dataset.coachAction === 'done') { finishCoachmark(); return; }
-        if (coachmark.step === 1 && target.id === 'tutorialEquipmentLink') {
+        if (coachmark.stage === 'equipment' && target.id === 'tutorialEquipmentLink') {
           activePage = 'equipment';
+          coachmark.stage = 'equipment-entry';
           render();
-          setCoachmarkStep(2, 'settings');
+          renderCoachmark();
           return;
         }
-        if (coachmark.step === 2 && coachmark.stage === 'settings' && target.id === 'settingsTab') {
-          setCoachmarkStep(2, 'invite');
-          return;
-        }
-        if (coachmark.step === 2 && coachmark.stage === 'invite' && target.id === 'tutorialInviteButton') {
-          await copyInvitationLink();
-          setCoachmarkStep(3);
-          return;
-        }
-        return;
+        if (coachmark.stage !== 'equipment-entry' && !(coachmark.stage === 'theme' && target.dataset.action === 'save-theme')) return;
       }
       if (target.dataset.authAction === 'policy-done') {
         if (target.disabled) return;
@@ -2279,12 +2281,31 @@ function renderAdmin() {
     }
     async function saveTheme() {
       const theme = { page: document.getElementById('themePage').value, ink: document.getElementById('themeInk').value, font: document.getElementById('themeFont').value };
+      const advanceTutorial = coachmark.active && coachmark.stage === 'theme'
+        && (theme.page !== data.theme.page || theme.ink !== data.theme.ink);
+      if (advanceTutorial) {
+        coachmarkThemeSaveInProgress = true;
+        document.querySelectorAll('#themePage, #themeInk, [data-action="save-theme"]').forEach(control => { control.disabled = true; });
+      }
       const themeValues = { theme_page: theme.page, theme_ink: theme.ink, theme_font: theme.font };
-      const updatedSettings = checkedData(await supabaseClient.from('club_settings').update(themeValues).eq('school_id', data.schoolId).select('school_id'));
-      if (!updatedSettings.length) checkedData(await supabaseClient.from('club_settings').insert({ school_id: data.schoolId, ...themeValues }));
-      data.theme = theme;
-      render();
-      showToast('団体のデザインを保存しました');
+      try {
+        const updatedSettings = checkedData(await supabaseClient.from('club_settings').update(themeValues).eq('school_id', data.schoolId).select('school_id'));
+        if (!updatedSettings.length) checkedData(await supabaseClient.from('club_settings').insert({ school_id: data.schoolId, ...themeValues }));
+        data.theme = theme;
+        render();
+        showToast('団体のデザインを保存しました');
+        if (advanceTutorial) {
+          renderCoachmark();
+          coachmarkTransitionTimer = setTimeout(() => {
+            if (coachmark.active && coachmark.stage === 'theme') setCoachmarkStep(2, 'equipment');
+          }, 1000);
+        }
+      } finally {
+        if (advanceTutorial) {
+          coachmarkThemeSaveInProgress = false;
+          document.querySelectorAll('#themePage, #themeInk, [data-action="save-theme"]').forEach(control => { control.disabled = false; });
+        }
+      }
     }
     async function requestEntry(kind, title, reason, date=dayKey(new Date()), arrivalAt=null, photoFile=null) {
       let photoPath = null;
@@ -2628,9 +2649,13 @@ function renderAdmin() {
           if (!name || !Number.isInteger(total) || total < 1) throw new Error('備品名と、1以上の個数を入力してください。');
           const id = form.dataset.id;
           if (id) checkedData(await supabaseClient.from('equipment_items').update({ name, total_count: total }).eq('id', id).eq('school_id', data.schoolId).select('id'));
-          else checkedData(await supabaseClient.from('equipment_items').insert({ school_id: data.schoolId, name, total_count: total }).select('id'));
+          else {
+            const inserted = checkedData(await supabaseClient.from('equipment_items').insert({ school_id: data.schoolId, name, total_count: total }).select('id'));
+            if (!inserted.length) throw new Error('備品を保存できませんでした。');
+          }
           closeModal();
           await loadWorkspace(currentSession.user);
+          if (!id && coachmark.active && coachmark.stage === 'equipment-entry') setCoachmarkStep(3, 'complete');
           showToast(id ? '備品を更新しました' : '備品を追加しました');
         } catch (error) {
           if (error?.code === '23505') showToast('同じ名前の備品がすでにあります。');
