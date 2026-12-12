@@ -1,8 +1,10 @@
-const CACHE_NAME = "tutti-shell-v1";
+const CACHE_NAME = "tutti-shell-v2";
 const SHELL_URLS = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
+  "./style.css",
+  "./app.js",
   "/icons/192.png",
   "/icons/512.png",
   "/icons/Square44x44Logo.targetsize-256.png",
