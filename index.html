@@ -394,7 +394,7 @@
     .coach-highlight { position: relative !important; z-index: 121 !important; outline: 4px solid #fff !important; outline-offset: 4px; box-shadow: 0 0 0 8px rgba(255,255,255,.25) !important; }
     .coach-tooltip { position: fixed; z-index: 122; width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; border: 1px solid rgba(255,255,255,.65); border-radius: 14px; background: #fff; color: var(--ink); box-shadow: 0 18px 55px rgba(0,0,0,.3); }
     .coach-tooltip.centered { top: 50%; left: 50%; transform: translate(-50%,-50%); }
-    .coach-tooltip.waiting { top: auto; right: 16px; bottom: calc(90px + env(safe-area-inset-bottom)); left: 16px; width: min(360px, calc(100vw - 32px)); margin: 0 auto; transform: none; }
+    .modal-backdrop.coach-on-top { z-index: 121; }
     .coach-progress { margin-bottom: 7px; color: var(--green); font-size: 11px; font-weight: 700; }
     .coach-title { margin: 0; font-size: 17px; line-height: 1.5; }
     .coach-copy { margin: 8px 0 0; color: #53625a; font-size: 13px; line-height: 1.8; }
@@ -465,7 +465,7 @@
       <button class="bottom-nav-item" type="button" data-page="calendar" aria-label="カレンダー">
         <span class="bottom-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18"></path></svg></span><span>カレンダー</span>
       </button>
-      <button class="bottom-nav-item bottom-nav-contact" type="button" data-action="contact-sheet" aria-label="連絡">
+      <button class="bottom-nav-item bottom-nav-contact" id="coachContactButton" type="button" data-action="contact-sheet" aria-label="＋連絡">
         <span class="bottom-nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span><span>連絡</span>
       </button>
       <button class="bottom-nav-item" type="button" data-page="activity" aria-label="活動・備品">
@@ -1550,7 +1550,7 @@ function renderAdmin() {
       content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">ACTIVITIES</div><h1>活動・備品</h1><div class="subheading">練習に必要な資料や、部の備品を確認できます。</div></div></div>
         <div class="stack">
           <button type="button" class="settings-action" data-page="library"><span class="contact-option-icon">♫</span><span class="settings-action-main"><span class="settings-action-title">楽譜・音源</span><br><span class="settings-action-note">共有された楽譜や参考音源を見る</span></span><span aria-hidden="true">→</span></button>
-          <button type="button" class="settings-action" id="tutorialEquipmentLink" data-page="equipment"><span class="contact-option-icon">♩</span><span class="settings-action-main"><span class="settings-action-title">備品貸出</span><br><span class="settings-action-note">備品の空き状況を確認・貸出する</span></span><span aria-hidden="true">→</span></button>
+          <button type="button" class="settings-action" data-page="equipment"><span class="contact-option-icon">♩</span><span class="settings-action-main"><span class="settings-action-title">備品貸出</span><br><span class="settings-action-note">備品の空き状況を確認・貸出する</span></span><span aria-hidden="true">→</span></button>
         </div>`;
     }
     function renderSettings() {
@@ -1560,7 +1560,7 @@ function renderAdmin() {
         <div class="stack">
           <section class="panel"><div class="panel-head"><div><div class="panel-title">マイページ</div><div class="panel-note">プロフィール情報</div></div><button type="button" class="secondary-button" data-action="edit-own-profile">編集</button></div><div class="panel-body"><div class="person-row"><div class="user-avatar">${escapeHtml(initials(data.userName || '♪'))}</div><div class="person-info"><div class="person-name">${escapeHtml(data.userName)}${data.isAdmin ? ' · 部活管理者' : ''}</div><div class="person-detail">${escapeHtml(currentMember?.part || 'パート未設定')} · ${currentMember?.grade ? `${currentMember.grade}年生` : '学年未設定'}</div></div></div></div></section>
           ${data.isAdmin ? `<button type="button" class="settings-action" data-action="open-admin"><span class="contact-option-icon">⚙</span><span class="settings-action-main"><span class="settings-action-title">管理者画面</span><br><span class="settings-action-note">部員・連絡・団体の管理</span></span>${pendingCount ? `<span class="nav-badge">${pendingCount}</span>` : ''}<span aria-hidden="true">→</span></button>` : ''}
-          <button type="button" class="settings-action" id="tutorialInviteButton" data-action="copy-invite-link"><span class="contact-option-icon">↗</span><span class="settings-action-main"><span class="settings-action-title">部員招待</span><br><span class="settings-action-note">招待リンクをコピーして部員に共有</span></span><span aria-hidden="true">→</span></button>
+          <button type="button" class="settings-action" data-action="copy-invite-link"><span class="contact-option-icon">↗</span><span class="settings-action-main"><span class="settings-action-title">部員招待</span><br><span class="settings-action-note">招待リンクをコピーして部員に共有</span></span><span aria-hidden="true">→</span></button>
           <button type="button" class="settings-action" data-action="tutorial-restart"><span class="contact-option-icon">▷</span><span class="settings-action-main"><span class="settings-action-title">チュートリアルをもう一度見る</span><br><span class="settings-action-note">Tuttiの基本的な使い方を確認</span></span><span aria-hidden="true">→</span></button>
           <a class="settings-action" href="https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link" target="_blank" rel="noopener noreferrer"><span class="contact-option-icon">ⓘ</span><span class="settings-action-main"><span class="settings-action-title">使い方ガイド・お問い合わせ</span><br><span class="settings-action-note">Tuttiの使い方やサポートを確認する</span></span><span aria-hidden="true">↗</span></a>
           <button type="button" class="settings-action" data-action="open-group-switcher"><span class="contact-option-icon">⌄</span><span class="settings-action-main"><span class="settings-action-title">所属グループ</span><br><span class="settings-action-note">グループの切替・新しい団体への参加</span></span><span aria-hidden="true">→</span></button>
@@ -1575,6 +1575,7 @@ function renderAdmin() {
     function clearCoachmarkTarget() {
       if (coachmarkTarget) coachmarkTarget.classList.remove('coach-highlight');
       document.querySelector('.bottom-nav')?.classList.remove('coach-nav-on-top');
+      modalBackdrop.classList.remove('coach-on-top');
       coachmarkTarget = null;
     }
     function positionCoachmark() {
@@ -1603,42 +1604,50 @@ function renderAdmin() {
         tooltip.hidden = true;
         return;
       }
-      const waitingForEquipment = coachmark.stage === 'equipment-entry';
-      backdrop.hidden = waitingForEquipment;
+      const showingContactMenu = coachmark.stage === 'contact-menu';
+      backdrop.hidden = showingContactMenu;
       tooltip.hidden = false;
-      tooltip.classList.toggle('waiting', waitingForEquipment);
       tooltip.style.left = '';
       tooltip.style.top = '';
       const copy = coachmark.stage === 'theme'
         ? { title: 'まずは学校の色に着せ替えよう！', body: '好きなテーマカラーをタップすると、アプリ全体があなたの部活カラーに変わります！' }
-        : coachmark.stage === 'equipment-entry'
-          ? { title: '備品を1つだけ登録してみよう！', body: '備品を1つ保存すると、次のステップへ進みます。' }
-          : { title: '備品を1つだけ登録してみよう！', body: 'タップして『メトロノーム』や『譜面台』を1つ登録してみましょう。画面にデータが入ると部員にも使い方が伝わりやすくなります！' };
+        : coachmark.stage === 'contact-button'
+          ? { title: '真ん中の『＋連絡』を押してみよう！', body: '部活の連絡はすべてこのボタンから送れます。まずはタップしてみてください！' }
+          : coachmark.stage === 'contact-menu'
+            ? { title: 'ワンタップでいろんな連絡が送れます！', body: '『遅刻・欠席連絡』『購入・修理希望』『落とし物を報告』など、部活でよく使う連絡がここにまとまっています。' }
+            : {};
       let actions = '<button type="button" class="coach-skip" data-coach-action="skip">スキップ</button>';
+      if (coachmark.stage === 'contact-menu') {
+        actions += '<button type="button" class="primary-button" data-coach-action="next">次へ</button>';
+      }
       if (coachmark.step === 3) {
         actions = '<button type="button" class="line-share-button" data-coach-action="line">LINEで幹部に送る</button><button type="button" class="secondary-button" data-coach-action="done">完了して始める</button>';
       }
       const completionTitle = '準備完了！まずは幹部（2〜3人）に送ってみよう！';
-      const completionBody = '色も変わって最初の備品も登録できました！まずは部長やパートリーダーにLINEで送って、一緒に触ってみましょう。';
+      const completionBody = '色も変わって使い方もバッチリ！まずは部長やパートリーダーにLINEで送って、一緒に触ってみましょう。';
       tooltip.innerHTML = `<div class="coach-progress">${coachmark.step}/3</div><h2 class="coach-title" id="coachTitle">${coachmark.step === 3 ? completionTitle : copy.title}</h2><p class="coach-copy">${coachmark.step === 3 ? completionBody : copy.body}</p><div class="coach-actions">${actions}</div>`;
       const selector = coachmark.stage === 'theme'
         ? '#themeColorSection'
-        : coachmark.stage === 'equipment'
-          ? '#tutorialEquipmentLink'
-          : '';
+        : coachmark.stage === 'contact-button'
+          ? '#coachContactButton'
+          : coachmark.stage === 'contact-menu'
+            ? '#modal'
+            : '';
       coachmarkTarget = selector ? document.querySelector(selector) : null;
       if (coachmarkTarget) {
         coachmarkTarget.classList.add('coach-highlight');
+        if (selector === '#coachContactButton') document.querySelector('.bottom-nav')?.classList.add('coach-nav-on-top');
         coachmarkTarget.scrollIntoView({ block: 'center', behavior: 'smooth' });
       } else if (selector) {
         console.error(`Tutorial target not found: ${selector}`);
       }
+      if (showingContactMenu) modalBackdrop.classList.add('coach-on-top');
       requestAnimationFrame(() => requestAnimationFrame(positionCoachmark));
     }
     function startCoachmark() {
       clearTimeout(coachmarkTransitionTimer);
-      coachmark = { active: true, step: data.isAdmin ? 1 : 2, stage: data.isAdmin ? 'theme' : 'equipment' };
-      activePage = data.isAdmin ? 'admin' : 'activity';
+      coachmark = { active: true, step: data.isAdmin ? 1 : 2, stage: data.isAdmin ? 'theme' : 'contact-button' };
+      activePage = data.isAdmin ? 'admin' : 'home';
       render();
       renderCoachmark();
     }
@@ -1646,13 +1655,15 @@ function renderAdmin() {
       clearTimeout(coachmarkTransitionTimer);
       coachmark.step = step;
       coachmark.stage = stage;
-      if (step === 2) activePage = 'activity';
+      if (step === 2) activePage = 'home';
       if (step === 3) activePage = 'settings';
+      if (step === 3) closeModal();
       render();
       renderCoachmark();
     }
     function finishCoachmark() {
       clearTimeout(coachmarkTransitionTimer);
+      if (coachmark.stage === 'contact-menu') closeModal();
       try { localStorage.setItem(coachmarkStorageKey(), '1'); }
       catch (error) { console.error('Could not save tutorial completion state', error); showToast('チュートリアルの完了状態を保存できませんでした。'); }
       clearCoachmarkTarget();
@@ -2000,14 +2011,17 @@ function renderAdmin() {
         if (target.dataset.coachAction === 'skip') { finishCoachmark(); return; }
         if (target.dataset.coachAction === 'line') { shareInvitationToLine(); return; }
         if (target.dataset.coachAction === 'done') { finishCoachmark(); return; }
-        if (coachmark.stage === 'equipment' && target.id === 'tutorialEquipmentLink') {
-          activePage = 'equipment';
-          coachmark.stage = 'equipment-entry';
-          render();
+        if (coachmark.stage === 'contact-menu') {
+          if (target.dataset.coachAction === 'next') { setCoachmarkStep(3, 'complete'); return; }
+          return;
+        }
+        if (coachmark.stage === 'contact-button' && target.dataset.action === 'contact-sheet') {
+          openContactSheet();
+          coachmark.stage = 'contact-menu';
           renderCoachmark();
           return;
         }
-        if (coachmark.stage !== 'equipment-entry' && !(coachmark.stage === 'theme' && target.dataset.action === 'save-theme')) return;
+        if (coachmark.stage !== 'theme') return;
       }
       if (target.dataset.authAction === 'policy-done') {
         if (target.disabled) return;
@@ -2297,7 +2311,7 @@ function renderAdmin() {
         if (advanceTutorial) {
           renderCoachmark();
           coachmarkTransitionTimer = setTimeout(() => {
-            if (coachmark.active && coachmark.stage === 'theme') setCoachmarkStep(2, 'equipment');
+            if (coachmark.active && coachmark.stage === 'theme') setCoachmarkStep(2, 'contact-button');
           }, 1000);
         }
       } finally {
@@ -2447,7 +2461,11 @@ function renderAdmin() {
       showToast(`再生中：${song.title}`);
     }
     document.addEventListener('click', handleClick);
-    modalBackdrop.addEventListener('click', event => { if(event.target===modalBackdrop && !privacyPolicyModalOpen) closeModal(); });
+    modalBackdrop.addEventListener('click', event => {
+      if (event.target !== modalBackdrop || privacyPolicyModalOpen) return;
+      if (coachmark.active && coachmark.stage === 'contact-menu') setCoachmarkStep(3, 'complete');
+      else closeModal();
+    });
     document.addEventListener('keydown', event => { if(event.key==='Escape' && !privacyPolicyModalOpen) closeModal(); });
     document.addEventListener('change', event => {
       if (event.target.name === 'onboardingMode') {
@@ -2655,7 +2673,6 @@ function renderAdmin() {
           }
           closeModal();
           await loadWorkspace(currentSession.user);
-          if (!id && coachmark.active && coachmark.stage === 'equipment-entry') setCoachmarkStep(3, 'complete');
           showToast(id ? '備品を更新しました' : '備品を追加しました');
         } catch (error) {
           if (error?.code === '23505') showToast('同じ名前の備品がすでにあります。');
