@@ -558,6 +558,10 @@
     let authMode = 'signin';
     let signupType = 'create';
     let pendingConfirmationEmail = '';
+    let pendingOtpEmail = '';
+    let authRequestInProgress = false;
+    let onboardingRequired = false;
+    let onboardingProfile = null;
     let activePage = 'home';
     let calendarDate = new Date();
     let selectedDate = dayKey(new Date());
@@ -577,7 +581,9 @@
     const content = document.getElementById('content');
     const modalBackdrop = document.getElementById('modalBackdrop');
     const modal = document.getElementById('modal');
-    let privacyPolicyAccepted = false;
+    let privacyPolicyAccepted = (() => {
+      try { return sessionStorage.getItem('tutti.registrationPrivacyAccepted') === '1'; } catch { return false; }
+    })();
     let privacyPolicyModalOpen = false;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
     const isDummyEmail = value => {
@@ -646,14 +652,18 @@
     }
     async function loadWorkspace(user, requestedSchoolId = data.schoolId || readActiveSchool(user.id)) {
       const sequence = ++loadSequence;
-      const profile = checkedData(await supabaseClient.from('profiles').select('id, school_id, full_name, part, grade, grade_as_of, is_admin').eq('id', user.id).maybeSingle());
+      const profile = checkedData(await supabaseClient.from('profiles').select('id, school_id, full_name, part, grade, grade_as_of, is_admin, is_onboarded').eq('id', user.id).maybeSingle());
       if (sequence !== loadSequence) return;
-      if (!profile) {
+      if (!profile || !profile.is_onboarded) {
         currentProfile = null;
-        authMessage = 'このアカウントには部員プロフィールがありません。団体管理者にお問い合わせください。';
+        onboardingRequired = true;
+        onboardingProfile = profile;
+        authMessage = '';
         render();
         return;
       }
+      onboardingRequired = false;
+      onboardingProfile = null;
       currentProfile = profile;
       let memberships = await readRows(
         supabaseClient.from('school_memberships').select('user_id, school_id, full_name, part, grade, grade_as_of, is_admin').eq('user_id', user.id),
@@ -845,6 +855,12 @@
       document.getElementById('authGate').hidden = false;
       const aboutTutti = document.getElementById('aboutTutti');
       if (aboutTutti) aboutTutti.hidden = signedIn;
+      if (signedIn && onboardingRequired) {
+        const existingProfile = Boolean(onboardingProfile);
+        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>初期設定</h1><p class="auth-message">${existingProfile ? 'プロフィールを完成させてください。' : '認証が完了しました。プロフィールと所属団体を設定してください。'}</p><form id="completeOnboardingForm" class="field-grid">${existingProfile ? '' : '<div class="field full"><label for="onboardingMode">登録方法</label><select id="onboardingMode" name="registrationMode" required><option value="create">部活・団体を新しく登録する</option><option value="join">既存の部活に招待コードで参加する</option></select></div>'}<div class="field full"><label for="onboardingName">ニックネーム・氏名</label><input id="onboardingName" name="fullName" autocomplete="name" maxlength="120" required></div><div class="field"><label for="onboardingGrade">現在の学年</label><select id="onboardingGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="onboardingPart">パート（任意）</label><input id="onboardingPart" name="part" autocomplete="off" placeholder="例：Alto Sax"></div>${existingProfile ? '' : '<div class="field full" id="onboardingCreateFields"><label for="onboardingSchoolName">学校名</label><input id="onboardingSchoolName" name="schoolName" autocomplete="organization" required><label for="onboardingClubName">部活・団体名</label><input id="onboardingClubName" name="clubName" required></div><div class="field full" id="onboardingJoinFields" hidden><label for="onboardingInviteCode">招待コード</label><input id="onboardingInviteCode" name="inviteCode" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" autocomplete="off" disabled></div>'}<div class="field full"><button class="primary-button" type="submit">保存してホームへ</button><button type="button" class="secondary-button" data-auth-action="sign-out">ログアウト</button></div></form><div class="auth-error" id="authError"></div></section>`;
+        updateA2hsBanner();
+        return;
+      }
       const registering = authMode === 'signup';
       const title = signedIn ? '部活プロフィールを確認' : registering ? '新規部員登録' : 'Tutti にログイン';
       const message = authMessage || (signedIn ? '所属団体のデータを読み込んでいます。' : registering ? signupType === 'create' ? '団体と管理者アカウントを作成します。' : '招待コードを使って既存の団体に参加します。' : 'メールアドレスとパスワードでログインしてください。');
@@ -852,13 +868,17 @@
       const organizationFields = '<div class="field full"><label for="authSchoolName">学校名</label><input id="authSchoolName" name="schoolName" autocomplete="organization" placeholder="例：青葉高校" required></div><div class="field full"><label for="authClubName">部活・団体名</label><input id="authClubName" name="clubName" placeholder="例：吹奏楽部" required></div>';
       const memberFields = '<div class="field"><label for="authGrade">現在の学年</label><select id="authGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="authPartPrimary">メインパート</label><input id="authPartPrimary" name="partPrimary" autocomplete="off" placeholder="例：Alto Sax" required></div><div class="field"><label for="authPartSecondary">サブパート（任意）</label><input id="authPartSecondary" name="partSecondary" autocomplete="off" placeholder="例：Piano"></div><div class="field full"><label for="authInviteCode">招待コード</label><input id="authInviteCode" name="inviteCode" autocomplete="off" autocapitalize="characters" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" placeholder="12桁のコード" required></div><div class="field full"><label for="authFullName">氏名</label><input id="authFullName" name="fullName" autocomplete="name" required></div>';
       const signupFields = registering ? `${registrationOptions}${signupType === 'create' ? organizationFields : memberFields}` : '';
+      if (!signedIn && pendingOtpEmail) {
+        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールで認証</h1><p class="auth-message">${escapeHtml(pendingOtpEmail)} に認証コードを送信しました。メール内のリンクでも認証できます。</p><form id="otpForm" class="field-grid"><div class="field full"><label for="authOtp">認証コード</label><input id="authOtp" name="token" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div><div class="field full"><button class="primary-button" type="submit">認証して続ける</button></div></form><button type="button" class="secondary-button" data-auth-action="email-otp">認証メールを再送信</button><button type="button" class="secondary-button" data-auth-action="cancel-confirmation">ログイン画面に戻る</button><div class="auth-error" id="authError"></div></section>`;
+        return;
+      }
       if (!signedIn && pendingConfirmationEmail) {
         document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールアドレスの確認</h1><p class="auth-message">${escapeHtml(pendingConfirmationEmail)} に確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。</p><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="cancel-confirmation">ログイン画面に戻る</button></section>`;
         return;
       }
       const signedInActions = '<button class="secondary-button" data-auth-action="sign-out">ログアウト</button>';
       const authProviderButtons = '<div class="auth-provider-buttons"><button type="button" class="auth-provider-button" data-auth-action="google-auth"><span class="auth-provider-mark google" aria-hidden="true">G</span>Googleでログイン</button><button type="button" class="auth-provider-button" data-auth-action="microsoft-auth"><span class="auth-provider-mark microsoft" aria-hidden="true">M</span>Microsoftでログイン</button></div><div class="auth-divider">またはメールアドレス</div>';
-      const authForm = `<form id="authForm" class="field-grid">${signupFields}<div class="field full"><label for="authEmail">メールアドレス</label><input id="authEmail" name="email" type="email" autocomplete="email" required></div><div class="field full"><label for="authPassword">パスワード</label><input id="authPassword" name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}" minlength="6" required></div><div class="field full"><button class="primary-button" type="submit">${registering ? '登録する' : 'ログイン'}</button></div></form><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="toggle-mode">${registering ? 'ログイン画面に戻る' : '新規部員登録'}</button>${registering ? '' : '<button type="button" class="demo-button" data-auth-action="start-demo">▶　デモ画面を試す（登録不要）</button><p class="demo-hint">架空の部活データで、そのまま体験できます</p>'}`;
+      const authForm = `<form id="authForm" class="field-grid">${signupFields}<div class="field full"><label for="authEmail">メールアドレス</label><input id="authEmail" name="email" type="email" autocomplete="email" required></div><div class="field full"><label for="authPassword">パスワード</label><input id="authPassword" name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}" minlength="6" required></div><div class="field full"><button class="primary-button" type="submit">${registering ? '登録する' : 'ログイン'}</button></div></form><button type="button" class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="email-otp">メールにワンタイムコードを送信</button><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="toggle-mode">${registering ? 'ログイン画面に戻る' : '新規部員登録'}</button>${registering ? '' : '<button type="button" class="demo-button" data-auth-action="start-demo">▶　デモ画面を試す（登録不要）</button><p class="demo-hint">架空の部活データで、そのまま体験できます</p>'}`;
       document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${signedIn ? signedInActions : `${authProviderButtons}${registering && signupType === 'create' ? '<div class="create-tip"><strong>はじめに：</strong>顧問の先生や代表者が、まず<strong>部活専用のGoogleアカウント（Gmailアドレス）</strong>を新しく取得し、そのアドレスで登録してください。登録後、ホーム画面下部の<strong>招待コード（リンク）</strong>をLINEグループ等に送れば、部員が参加できます。</div>' : ''}${authForm}`}<div class="auth-error" id="authError"></div>${signedIn ? '' : `<p class="guide-row">${guideLinkMarkup()}</p>`}</section>`;
       if (registering && !privacyPolicyAccepted && !privacyPolicyModalOpen) openRegistrationPolicy();
     }
@@ -955,7 +975,13 @@
     });
     async function applySession(session) {
       currentSession = session;
-      if (session?.user) pendingConfirmationEmail = '';
+      if (session?.user) {
+        pendingConfirmationEmail = '';
+        pendingOtpEmail = '';
+        authRequestInProgress = false;
+        onboardingRequired = false;
+        onboardingProfile = null;
+      }
       if (realtimeChannel) { supabaseClient.removeChannel(realtimeChannel); realtimeChannel = null; }
       currentProfile = null;
       loadSequence++;
@@ -964,6 +990,8 @@
         migrationShown.clear();
         authMode = 'signin';
         authMessage = '';
+        onboardingRequired = false;
+        onboardingProfile = null;
         render();
         return;
       }
@@ -1792,23 +1820,27 @@ function renderAdmin() {
       if (target.dataset.authAction === 'policy-done') {
         if (target.disabled) return;
         privacyPolicyAccepted = true;
+        try { sessionStorage.setItem('tutti.registrationPrivacyAccepted', '1'); } catch {}
         privacyPolicyModalOpen = false;
         closeModal();
         return;
       }
       if (target.dataset.authAction === 'cancel-confirmation') {
         pendingConfirmationEmail = '';
+        pendingOtpEmail = '';
         authMode = 'signin';
         authMessage = '';
         renderAuthGate();
         return;
       }
       if (target.dataset.authAction === 'google-auth' || target.dataset.authAction === 'microsoft-auth') {
-        if (authMode === 'signup' && !privacyPolicyAccepted) {
+        if (!privacyPolicyAccepted) {
           if (!privacyPolicyModalOpen) openRegistrationPolicy();
           return;
         }
-        target.disabled = true;
+        if (authRequestInProgress) return;
+        authRequestInProgress = true;
+        document.querySelectorAll('[data-auth-action="google-auth"], [data-auth-action="microsoft-auth"]').forEach(button => { button.disabled = true; });
         const authError = document.getElementById('authError');
         if (authError) authError.textContent = '';
         try {
@@ -1824,8 +1856,47 @@ function renderAdmin() {
           const { error } = result;
           if (error) throw error;
         } catch (error) {
-          if (authError) authError.textContent = error.message || 'Googleでの認証に失敗しました。';
-          target.disabled = false;
+          if (authError) authError.textContent = error.message || '外部アカウントでの認証に失敗しました。';
+          authRequestInProgress = false;
+          document.querySelectorAll('[data-auth-action="google-auth"], [data-auth-action="microsoft-auth"]').forEach(button => { button.disabled = false; });
+        }
+        return;
+      }
+      if (target.dataset.authAction === 'email-otp') {
+        if (!privacyPolicyAccepted) {
+          if (!privacyPolicyModalOpen) openRegistrationPolicy();
+          return;
+        }
+        if (authRequestInProgress) return;
+        const emailInput = document.getElementById('authEmail');
+        const email = pendingOtpEmail || String(emailInput?.value || '').trim();
+        if (!email || (emailInput && !pendingOtpEmail && !emailInput.checkValidity())) {
+          emailInput?.reportValidity();
+          return;
+        }
+        if (isDummyEmail(email)) {
+          const authError = document.getElementById('authError');
+          if (authError) authError.textContent = 'example.com などのダミーアドレスは使用できません。';
+          return;
+        }
+        authRequestInProgress = true;
+        document.querySelectorAll('[data-auth-action="email-otp"]').forEach(button => { button.disabled = true; });
+        const authError = document.getElementById('authError');
+        if (authError) authError.textContent = '';
+        try {
+          const { error } = await supabaseClient.auth.signInWithOtp({
+            email,
+            options: { shouldCreateUser: true, emailRedirectTo: window.location.origin }
+          });
+          if (error) throw error;
+          pendingOtpEmail = email;
+          authMessage = '';
+          renderAuthGate();
+        } catch (error) {
+          if (authError) authError.textContent = error.message || 'メールの認証コードを送信できませんでした。';
+          document.querySelectorAll('[data-auth-action="email-otp"]').forEach(button => { button.disabled = false; });
+        } finally {
+          authRequestInProgress = false;
         }
         return;
       }
@@ -1834,6 +1905,8 @@ function renderAdmin() {
       if (target.dataset.authAction === 'toggle-mode') { authMode=authMode==='signin'?'signup':'signin'; authMessage=''; renderAuthGate(); return; }
       if (target.dataset.authAction === 'sign-out' || target.id === 'signOutButton') {
         if (demoActive) { exitDemo(); return; }
+        privacyPolicyAccepted = false;
+        try { sessionStorage.removeItem('tutti.registrationPrivacyAccepted'); } catch {}
         withTimeout(pushSupported() ? disablePush({ quiet: true }).catch(() => {}) : Promise.resolve(), 2500).then(() => supabaseClient.auth.signOut()).then(({ error }) => { if(error) showToast('ログアウトに失敗しました'); });
         return;
       }
@@ -2165,10 +2238,87 @@ function renderAdmin() {
     document.addEventListener('keydown', event => { if(event.key==='Escape' && !privacyPolicyModalOpen) closeModal(); });
     document.addEventListener('change', event => {
       if (event.target.name === 'registrationMode') { signupType = event.target.value; renderAuthGate(); return; }
+      if (event.target.id === 'onboardingMode') {
+        const joining = event.target.value === 'join';
+        const createFields = document.getElementById('onboardingCreateFields');
+        const joinFields = document.getElementById('onboardingJoinFields');
+        if (createFields) {
+          createFields.hidden = joining;
+          createFields.querySelectorAll('input').forEach(input => { input.disabled = joining; input.required = !joining; });
+        }
+        if (joinFields) {
+          joinFields.hidden = !joining;
+          joinFields.querySelectorAll('input').forEach(input => { input.disabled = !joining; input.required = joining; });
+        }
+        return;
+      }
       if(event.target.id==='lostPhoto' && event.target.files[0]) { const reader=new FileReader();reader.onload=()=>{const preview=document.getElementById('lostPreview');preview.src=reader.result;preview.style.display='block';};reader.readAsDataURL(event.target.files[0]); }
     });
     document.addEventListener('submit', async event => {
       event.preventDefault(); const form=event.target;
+      if (form.id === 'otpForm') {
+        const submitButton = form.querySelector('button[type="submit"]');
+        submitButton.disabled = true;
+        try {
+          const token = String(new FormData(form).get('token') || '').trim();
+          if (!/^\d{6}$/.test(token)) throw new Error('メールに記載された6桁の認証コードを入力してください。');
+          const { data: result, error } = await supabaseClient.auth.verifyOtp({
+            email: pendingOtpEmail,
+            token,
+            type: 'email'
+          });
+          if (error) throw error;
+          if (!result.session) throw new Error('認証セッションを取得できませんでした。もう一度お試しください。');
+          pendingOtpEmail = '';
+          await applySession(result.session);
+        } catch (error) {
+          const authError = document.getElementById('authError');
+          if (authError) authError.textContent = error.message || 'メール認証に失敗しました。';
+          submitButton.disabled = false;
+        }
+        return;
+      }
+      if (form.id === 'completeOnboardingForm') {
+        const submitButton = form.querySelector('button[type="submit"]');
+        const values = new FormData(form);
+        const fullName = String(values.get('fullName') || '').trim();
+        const grade = Number(values.get('grade'));
+        const part = String(values.get('part') || '').trim();
+        const registrationMode = onboardingProfile ? 'complete' : String(values.get('registrationMode') || '');
+        submitButton.disabled = true;
+        try {
+          if (!fullName) throw new Error('ニックネーム・氏名を入力してください。');
+          if (!Number.isInteger(grade) || grade < 1 || grade > 3) throw new Error('学年を選択してください。');
+          const { error } = await supabaseClient.rpc('complete_profile_onboarding', {
+            p_registration_mode: registrationMode,
+            p_full_name: fullName,
+            p_grade: grade,
+            p_part: part || null,
+            p_school_name: String(values.get('schoolName') || '').trim() || null,
+            p_club_name: String(values.get('clubName') || '').trim() || null,
+            p_invite_code: String(values.get('inviteCode') || '').trim().toUpperCase() || null
+          });
+          if (error) throw error;
+          const createdOrganization = registrationMode === 'create';
+          onboardingRequired = false;
+          onboardingProfile = null;
+          activePage = 'home';
+          await applySession(currentSession);
+          if (createdOrganization) {
+            sendOrganizationWelcome(currentSession.user.id).catch(error => {
+              welcomeEmailAttempts.delete(currentSession.user.id);
+              console.error('Organization welcome email failed', error);
+              showToast('団体は登録されましたが、案内メールを送信できませんでした。');
+            });
+          }
+          showToast('プロフィールを保存しました');
+        } catch (error) {
+          const authError = document.getElementById('authError');
+          if (authError) authError.textContent = error.message || '初期設定を保存できませんでした。';
+          submitButton.disabled = false;
+        }
+        return;
+      }
       if (form.id === 'ownProfileForm') {
         try {
           const fullName = document.getElementById('ownProfileName').value.trim();
@@ -2597,7 +2747,7 @@ function renderAdmin() {
       const member = (id, name, part, grade, admin) => ({ user_id: id, school_id: S, full_name: name, part, grade, grade_as_of: today, is_admin: admin });
       const db = {
         schools: [{ id: S, school_name: '青葉ヶ丘高校', club_name: 'オーケストラ部', invite_code: 'DEMO00000000' }],
-        profiles: [{ id: DEMO_USER_ID, school_id: S, full_name: '高橋 澪', part: 'Violin', grade: 3, grade_as_of: today, is_admin: true }],
+        profiles: [{ id: DEMO_USER_ID, school_id: S, full_name: '高橋 澪', part: 'Violin', grade: 3, grade_as_of: today, is_admin: true, is_onboarded: true }],
         school_memberships: [
           member(DEMO_USER_ID, '高橋 澪', 'Violin', 3, true),
           member('m-nakamura', '中村 蒼', 'Cello', 3, true),
