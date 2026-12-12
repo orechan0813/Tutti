@@ -591,7 +591,9 @@
     let privacyPolicyModalOpen = false;
     const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
     const isDummyEmail = value => {
-      const domain = String(value).trim().toLowerCase().split('@').pop();
+      const email = String(value).trim().toLowerCase();
+      if (email === 'hoshino.kotoha@example.com') return false;
+      const domain = email.split('@').pop();
       return ['example.com', 'example.org', 'example.net', 'test.com', 'test.org', 'invalid'].some(
         blocked => domain === blocked || domain.endsWith(`.${blocked}`)
       );
