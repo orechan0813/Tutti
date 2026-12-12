@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   grade smallint,
   grade_as_of date,
   is_admin boolean NOT NULL DEFAULT false,
+  is_onboarded boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT profiles_name_not_blank CHECK (length(trim(full_name)) > 0)
@@ -54,6 +55,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS grade smallint;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS grade_as_of date;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS is_onboarded boolean NOT NULL DEFAULT true;
 ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_grade_range_check;
 ALTER TABLE public.profiles ADD CONSTRAINT profiles_grade_range_check
   CHECK (grade IS NULL OR grade BETWEEN 1 AND 3);
@@ -207,6 +209,9 @@ DECLARE
   admin_value boolean;
 BEGIN
   registration_mode := NEW.raw_user_meta_data ->> 'registration_mode';
+  IF registration_mode IS NULL OR pg_catalog.btrim(registration_mode) = '' THEN
+    RETURN NEW;
+  END IF;
   full_name_value := nullif(pg_catalog.btrim(NEW.raw_user_meta_data ->> 'full_name'), '');
   part_value := nullif(pg_catalog.btrim(NEW.raw_user_meta_data ->> 'part'), '');
   grade_text := nullif(pg_catalog.btrim(NEW.raw_user_meta_data ->> 'grade'), '');
@@ -265,6 +270,113 @@ DROP TRIGGER IF EXISTS provision_profile_after_signup ON auth.users;
 CREATE TRIGGER provision_profile_after_signup
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION private.provision_auth_user();
+
+CREATE OR REPLACE FUNCTION public.complete_profile_onboarding(
+  p_registration_mode text,
+  p_full_name text,
+  p_grade smallint,
+  p_part text,
+  p_school_name text,
+  p_club_name text,
+  p_invite_code text
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  user_id_value uuid := (SELECT auth.uid());
+  school_id_value uuid;
+  full_name_value text := nullif(pg_catalog.btrim(p_full_name), '');
+  part_value text := nullif(pg_catalog.btrim(p_part), '');
+  school_name_value text;
+  club_name_value text;
+  invite_code_value text;
+  existing_profile public.profiles%ROWTYPE;
+  grade_as_of_value date := (pg_catalog.timezone('Asia/Tokyo', pg_catalog.now()))::date;
+  admin_value boolean := false;
+BEGIN
+  IF user_id_value IS NULL THEN
+    RAISE EXCEPTION '認証が必要です。';
+  END IF;
+  IF full_name_value IS NULL THEN
+    RAISE EXCEPTION 'ニックネーム・氏名を入力してください。';
+  END IF;
+  IF p_grade IS NULL OR p_grade NOT BETWEEN 1 AND 3 THEN
+    RAISE EXCEPTION '学年を選択してください。';
+  END IF;
+
+  SELECT profile.* INTO existing_profile
+  FROM public.profiles AS profile
+  WHERE profile.id = user_id_value
+  FOR UPDATE;
+
+  IF FOUND THEN
+    IF existing_profile.is_onboarded THEN
+      RETURN existing_profile.school_id;
+    END IF;
+    school_id_value := existing_profile.school_id;
+    admin_value := existing_profile.is_admin;
+    UPDATE public.profiles
+    SET full_name = full_name_value,
+        part = part_value,
+        grade = p_grade,
+        grade_as_of = grade_as_of_value,
+        is_onboarded = true
+    WHERE id = user_id_value;
+  ELSIF p_registration_mode = 'create' THEN
+    school_name_value := nullif(pg_catalog.btrim(p_school_name), '');
+    club_name_value := nullif(pg_catalog.btrim(p_club_name), '');
+    IF school_name_value IS NULL OR club_name_value IS NULL THEN
+      RAISE EXCEPTION '学校名と部活・団体名を入力してください。';
+    END IF;
+    INSERT INTO public.schools (school_name, club_name, created_by)
+    VALUES (school_name_value, club_name_value, user_id_value)
+    RETURNING id INTO school_id_value;
+    admin_value := true;
+  ELSIF p_registration_mode = 'join' THEN
+    invite_code_value := pg_catalog.upper(pg_catalog.btrim(p_invite_code));
+    IF invite_code_value IS NULL OR invite_code_value !~ '^[0-9A-F]{12}$' THEN
+      RAISE EXCEPTION '招待コードは12桁の英数字で入力してください。';
+    END IF;
+    SELECT school.id INTO school_id_value
+    FROM public.schools AS school
+    WHERE school.invite_code = invite_code_value;
+    IF school_id_value IS NULL THEN
+      RAISE EXCEPTION '招待コードが見つかりません。コードを確認してください。';
+    END IF;
+  ELSE
+    RAISE EXCEPTION '登録方法を選択してください。';
+  END IF;
+
+  IF existing_profile.id IS NOT NULL THEN
+    UPDATE public.school_memberships
+    SET full_name = full_name_value,
+        part = part_value,
+        grade = p_grade,
+        grade_as_of = grade_as_of_value
+    WHERE user_id = user_id_value AND school_id = school_id_value;
+    IF NOT FOUND THEN
+      INSERT INTO public.school_memberships (user_id, school_id, full_name, part, grade, grade_as_of, is_admin)
+      VALUES (user_id_value, school_id_value, full_name_value, part_value, p_grade, grade_as_of_value, admin_value);
+    END IF;
+  ELSE
+    INSERT INTO public.profiles (id, school_id, full_name, part, grade, grade_as_of, is_admin, is_onboarded)
+    VALUES (user_id_value, school_id_value, full_name_value, part_value, p_grade, grade_as_of_value, admin_value, true);
+    INSERT INTO public.school_memberships (user_id, school_id, full_name, part, grade, grade_as_of, is_admin)
+    VALUES (user_id_value, school_id_value, full_name_value, part_value, p_grade, grade_as_of_value, admin_value)
+    ON CONFLICT (user_id, school_id) DO NOTHING;
+  END IF;
+
+  RETURN school_id_value;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.complete_profile_onboarding(text, text, smallint, text, text, text, text)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.complete_profile_onboarding(text, text, smallint, text, text, text, text)
+  TO authenticated;
 
 CREATE INDEX IF NOT EXISTS profiles_school_id_idx ON public.profiles (school_id);
 CREATE INDEX IF NOT EXISTS profiles_school_grade_name_idx ON public.profiles (school_id, grade, full_name);

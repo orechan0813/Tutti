@@ -19,9 +19,13 @@ HTTPSで公開したTuttiをスマートフォンのブラウザーで開いて�
 
 アプリの画面外枠はキャッシュされますが、認証・団体データ・画像/音源には通信が必要です。オフラインではログインやデータ更新はできません。
 
-`schema.sql` は認証ユーザー作成時に学校・部活とプロフィールを安全に作成する
-データベーストリガーも設定します。既存のSupabaseプロジェクトにもこのSQLを再実行して
-招待コード列とトリガーを追加してください。サービスロールキーをHTMLに設定しないでください。
+`schema.sql` は従来のメール・パスワード登録時に学校・部活とプロフィールを安全に作成する
+データベーストリガーを設定します。Google / Microsoft OAuth とメールOTPでは、認証後の初期設定で
+プロフィールの登録または招待コードによる団体参加を確定します。既存のSupabaseプロジェクトにも
+最新のSQLを再実行して `profiles.is_onboarded` と `complete_profile_onboarding` を適用してください。
+サービスロールキーをHTMLに設定しないでください。
+OAuthを使う場合はSupabase AuthでGoogleとAzure（Microsoft）を有効にし、アプリの公開URLを
+認証プロバイダーおよびSupabaseのRedirect URLsに登録してください。
 
 組織の登録者へ招待コードと基本情報をメール送信するには、Supabase Edge Functionと
 Resendの送信元ドメイン設定が必要です。チャットやソースコードへ共有したResend APIキーは
