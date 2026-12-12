@@ -23,6 +23,8 @@ HTTPSで公開したTuttiをスマートフォンのブラウザーで開いて�
 データベーストリガーを設定します。Google / Microsoft OAuth とメールOTPでは、認証後の初期設定で
 プロフィールの登録または招待コードによる団体参加を確定します。既存のSupabaseプロジェクトにも
 最新のSQLを再実行して `profiles.is_onboarded` と `complete_profile_onboarding` を適用してください。
+団体作成アカウントには学年・パートを保存せず、管理者名は学校名と団体名から自動設定します。
+組織アカウントの識別には既存の `schools.created_by` と管理者権限を利用します。
 サービスロールキーをHTMLに設定しないでください。
 OAuthを使う場合はSupabase AuthでGoogleとAzure（Microsoft）を有効にし、アプリの公開URLを
 認証プロバイダーおよびSupabaseのRedirect URLsに登録してください。

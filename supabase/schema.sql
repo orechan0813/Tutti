@@ -294,14 +294,12 @@ DECLARE
   club_name_value text;
   invite_code_value text;
   existing_profile public.profiles%ROWTYPE;
-  grade_as_of_value date := (pg_catalog.timezone('Asia/Tokyo', pg_catalog.now()))::date;
+  grade_value smallint := p_grade;
+  grade_as_of_value date;
   admin_value boolean := false;
 BEGIN
   IF user_id_value IS NULL THEN
     RAISE EXCEPTION '認証が必要です。';
-  END IF;
-  IF p_grade IS NULL OR p_grade NOT BETWEEN 1 AND 3 THEN
-    RAISE EXCEPTION '学年を選択してください。';
   END IF;
 
   SELECT profile.* INTO existing_profile
@@ -313,18 +311,31 @@ BEGIN
     IF existing_profile.is_onboarded THEN
       RETURN existing_profile.school_id;
     END IF;
-    IF full_name_value IS NULL THEN
-      RAISE EXCEPTION 'ニックネーム・氏名を入力してください。';
-    END IF;
     school_id_value := existing_profile.school_id;
     admin_value := existing_profile.is_admin;
-    UPDATE public.profiles
-    SET full_name = full_name_value,
-        part = part_value,
-        grade = p_grade,
-        grade_as_of = grade_as_of_value,
-        is_onboarded = true
-    WHERE id = user_id_value;
+    IF existing_profile.is_admin THEN
+      full_name_value := existing_profile.full_name;
+      part_value := existing_profile.part;
+      grade_value := existing_profile.grade;
+      grade_as_of_value := existing_profile.grade_as_of;
+      UPDATE public.profiles SET is_onboarded = true WHERE id = user_id_value;
+    ELSE
+      IF full_name_value IS NULL THEN
+        RAISE EXCEPTION 'ニックネーム・氏名を入力してください。';
+      END IF;
+      IF p_grade IS NULL OR p_grade NOT BETWEEN 1 AND 3 THEN
+        RAISE EXCEPTION '学年を選択してください。';
+      END IF;
+      grade_value := p_grade;
+      grade_as_of_value := (pg_catalog.timezone('Asia/Tokyo', pg_catalog.now()))::date;
+      UPDATE public.profiles
+      SET full_name = full_name_value,
+          part = part_value,
+          grade = grade_value,
+          grade_as_of = grade_as_of_value,
+          is_onboarded = true
+      WHERE id = user_id_value;
+    END IF;
   ELSIF p_registration_mode = 'create' THEN
     school_name_value := nullif(pg_catalog.btrim(p_school_name), '');
     club_name_value := nullif(pg_catalog.btrim(p_club_name), '');
@@ -335,6 +346,9 @@ BEGIN
       full_name_value,
       school_name_value || ' ' || club_name_value || ' 管理者'
     );
+    part_value := NULL;
+    grade_value := NULL;
+    grade_as_of_value := NULL;
     INSERT INTO public.schools (school_name, club_name, created_by)
     VALUES (school_name_value, club_name_value, user_id_value)
     RETURNING id INTO school_id_value;
@@ -343,6 +357,11 @@ BEGIN
     IF full_name_value IS NULL THEN
       RAISE EXCEPTION 'ニックネーム・氏名を入力してください。';
     END IF;
+    IF p_grade IS NULL OR p_grade NOT BETWEEN 1 AND 3 THEN
+      RAISE EXCEPTION '学年を選択してください。';
+    END IF;
+    grade_value := p_grade;
+    grade_as_of_value := (pg_catalog.timezone('Asia/Tokyo', pg_catalog.now()))::date;
     invite_code_value := pg_catalog.upper(pg_catalog.btrim(p_invite_code));
     IF invite_code_value IS NULL OR invite_code_value !~ '^[0-9A-F]{12}$' THEN
       RAISE EXCEPTION '招待コードは12桁の英数字で入力してください。';
@@ -361,18 +380,18 @@ BEGIN
     UPDATE public.school_memberships
     SET full_name = full_name_value,
         part = part_value,
-        grade = p_grade,
+        grade = grade_value,
         grade_as_of = grade_as_of_value
     WHERE user_id = user_id_value AND school_id = school_id_value;
     IF NOT FOUND THEN
       INSERT INTO public.school_memberships (user_id, school_id, full_name, part, grade, grade_as_of, is_admin)
-      VALUES (user_id_value, school_id_value, full_name_value, part_value, p_grade, grade_as_of_value, admin_value);
+      VALUES (user_id_value, school_id_value, full_name_value, part_value, grade_value, grade_as_of_value, admin_value);
     END IF;
   ELSE
     INSERT INTO public.profiles (id, school_id, full_name, part, grade, grade_as_of, is_admin, is_onboarded)
-    VALUES (user_id_value, school_id_value, full_name_value, part_value, p_grade, grade_as_of_value, admin_value, true);
+    VALUES (user_id_value, school_id_value, full_name_value, part_value, grade_value, grade_as_of_value, admin_value, true);
     INSERT INTO public.school_memberships (user_id, school_id, full_name, part, grade, grade_as_of, is_admin)
-    VALUES (user_id_value, school_id_value, full_name_value, part_value, p_grade, grade_as_of_value, admin_value)
+    VALUES (user_id_value, school_id_value, full_name_value, part_value, grade_value, grade_as_of_value, admin_value)
     ON CONFLICT (user_id, school_id) DO NOTHING;
   END IF;
 
