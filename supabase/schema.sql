@@ -300,9 +300,6 @@ BEGIN
   IF user_id_value IS NULL THEN
     RAISE EXCEPTION '認証が必要です。';
   END IF;
-  IF full_name_value IS NULL THEN
-    RAISE EXCEPTION 'ニックネーム・氏名を入力してください。';
-  END IF;
   IF p_grade IS NULL OR p_grade NOT BETWEEN 1 AND 3 THEN
     RAISE EXCEPTION '学年を選択してください。';
   END IF;
@@ -315,6 +312,9 @@ BEGIN
   IF FOUND THEN
     IF existing_profile.is_onboarded THEN
       RETURN existing_profile.school_id;
+    END IF;
+    IF full_name_value IS NULL THEN
+      RAISE EXCEPTION 'ニックネーム・氏名を入力してください。';
     END IF;
     school_id_value := existing_profile.school_id;
     admin_value := existing_profile.is_admin;
@@ -331,11 +331,18 @@ BEGIN
     IF school_name_value IS NULL OR club_name_value IS NULL THEN
       RAISE EXCEPTION '学校名と部活・団体名を入力してください。';
     END IF;
+    full_name_value := coalesce(
+      full_name_value,
+      school_name_value || ' ' || club_name_value || ' 管理者'
+    );
     INSERT INTO public.schools (school_name, club_name, created_by)
     VALUES (school_name_value, club_name_value, user_id_value)
     RETURNING id INTO school_id_value;
     admin_value := true;
   ELSIF p_registration_mode = 'join' THEN
+    IF full_name_value IS NULL THEN
+      RAISE EXCEPTION 'ニックネーム・氏名を入力してください。';
+    END IF;
     invite_code_value := pg_catalog.upper(pg_catalog.btrim(p_invite_code));
     IF invite_code_value IS NULL OR invite_code_value !~ '^[0-9A-F]{12}$' THEN
       RAISE EXCEPTION '招待コードは12桁の英数字で入力してください。';

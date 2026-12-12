@@ -858,7 +858,8 @@
       if (signedIn && onboardingRequired) {
         const existingProfile = Boolean(onboardingProfile);
         const groupFields = existingProfile ? '' : `<fieldset class="field full" style="border:0;padding:0;margin:0"><legend class="field" style="margin-bottom:7px">登録方法</legend><div class="auth-mode-options"><label class="auth-mode-option"><input type="radio" name="onboardingMode" value="create" checked required><span>部活・団体を新しく登録する（管理者アカウント）</span></label><label class="auth-mode-option"><input type="radio" name="onboardingMode" value="join" required><span>既存の部活に参加する（一般部員アカウント）</span></label></div></fieldset><div class="field full" id="onboardingCreateFields"><label for="onboardingSchoolName">学校名</label><input id="onboardingSchoolName" name="schoolName" autocomplete="organization" placeholder="例：青葉高校" required></div><div class="field full" id="onboardingClubFields"><label for="onboardingClubName">部活・団体名</label><input id="onboardingClubName" name="clubName" placeholder="例：吹奏楽部" required></div><div class="field full" id="onboardingJoinFields" hidden><label for="onboardingInviteCode">招待コード</label><input id="onboardingInviteCode" name="inviteCode" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" autocomplete="off" placeholder="12桁のコード" disabled></div>`;
-        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>初期設定</h1><p class="auth-message">${existingProfile ? 'プロフィールを完成させてください。' : '認証が完了しました。プロフィールと所属団体を設定してください。'}</p><form id="completeOnboardingForm" class="field-grid">${groupFields}<div class="field full"><label for="onboardingName">ニックネーム・氏名</label><input id="onboardingName" name="fullName" autocomplete="name" maxlength="120" required></div><div class="field"><label for="onboardingGrade">現在の学年</label><select id="onboardingGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="onboardingPart">パート（任意）</label><input id="onboardingPart" name="part" autocomplete="off" placeholder="例：Alto Sax"></div><div class="field full"><button class="primary-button" type="submit">保存してホームへ</button><button type="button" class="secondary-button" data-auth-action="sign-out">ログアウト</button></div></form><div class="auth-error" id="authError"></div></section>`;
+        const nameField = `<div class="field full" id="onboardingNameField" ${existingProfile ? '' : 'hidden'}><label for="onboardingName">ニックネーム・氏名</label><input id="onboardingName" name="fullName" autocomplete="name" maxlength="120" ${existingProfile ? 'required' : 'disabled'}></div>`;
+        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>初期設定</h1><p class="auth-message">${existingProfile ? 'プロフィールを完成させてください。' : '認証が完了しました。プロフィールと所属団体を設定してください。'}</p><form id="completeOnboardingForm" class="field-grid">${groupFields}${nameField}<div class="field"><label for="onboardingGrade">現在の学年</label><select id="onboardingGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="onboardingPart">パート（任意）</label><input id="onboardingPart" name="part" autocomplete="off" placeholder="例：Alto Sax"></div><div class="field full"><button class="primary-button" type="submit">保存してホームへ</button><button type="button" class="secondary-button" data-auth-action="sign-out">ログアウト</button></div></form><div class="auth-error" id="authError"></div></section>`;
         updateA2hsBanner();
         return;
       }
@@ -2243,10 +2244,17 @@ function renderAdmin() {
         const createFields = document.getElementById('onboardingCreateFields');
         const clubFields = document.getElementById('onboardingClubFields');
         const joinFields = document.getElementById('onboardingJoinFields');
+        const nameField = document.getElementById('onboardingNameField');
+        const nameInput = document.getElementById('onboardingName');
         [createFields, clubFields].filter(Boolean).forEach(fields => {
           fields.hidden = joining;
           fields.querySelectorAll('input').forEach(input => { input.disabled = joining; input.required = !joining; });
         });
+        if (nameField && nameInput) {
+          nameField.hidden = !joining;
+          nameInput.disabled = !joining;
+          nameInput.required = joining;
+        }
         if (joinFields) {
           joinFields.hidden = !joining;
           joinFields.querySelectorAll('input').forEach(input => { input.disabled = !joining; input.required = joining; });
@@ -2289,11 +2297,11 @@ function renderAdmin() {
         const registrationMode = onboardingProfile ? 'complete' : String(values.get('onboardingMode') || '');
         submitButton.disabled = true;
         try {
-          if (!fullName) throw new Error('ニックネーム・氏名を入力してください。');
+          if (registrationMode !== 'create' && !fullName) throw new Error('ニックネーム・氏名を入力してください。');
           if (!Number.isInteger(grade) || grade < 1 || grade > 3) throw new Error('学年を選択してください。');
           const { error } = await supabaseClient.rpc('complete_profile_onboarding', {
             p_registration_mode: registrationMode,
-            p_full_name: fullName,
+            p_full_name: fullName || null,
             p_grade: grade,
             p_part: part || null,
             p_school_name: String(values.get('schoolName') || '').trim() || null,
