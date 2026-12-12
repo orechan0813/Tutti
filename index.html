@@ -857,7 +857,8 @@
       if (aboutTutti) aboutTutti.hidden = signedIn;
       if (signedIn && onboardingRequired) {
         const existingProfile = Boolean(onboardingProfile);
-        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>初期設定</h1><p class="auth-message">${existingProfile ? 'プロフィールを完成させてください。' : '認証が完了しました。プロフィールと所属団体を設定してください。'}</p><form id="completeOnboardingForm" class="field-grid">${existingProfile ? '' : '<div class="field full"><label for="onboardingMode">登録方法</label><select id="onboardingMode" name="registrationMode" required><option value="create">部活・団体を新しく登録する</option><option value="join">既存の部活に招待コードで参加する</option></select></div>'}<div class="field full"><label for="onboardingName">ニックネーム・氏名</label><input id="onboardingName" name="fullName" autocomplete="name" maxlength="120" required></div><div class="field"><label for="onboardingGrade">現在の学年</label><select id="onboardingGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="onboardingPart">パート（任意）</label><input id="onboardingPart" name="part" autocomplete="off" placeholder="例：Alto Sax"></div>${existingProfile ? '' : '<div class="field full" id="onboardingCreateFields"><label for="onboardingSchoolName">学校名</label><input id="onboardingSchoolName" name="schoolName" autocomplete="organization" required><label for="onboardingClubName">部活・団体名</label><input id="onboardingClubName" name="clubName" required></div><div class="field full" id="onboardingJoinFields" hidden><label for="onboardingInviteCode">招待コード</label><input id="onboardingInviteCode" name="inviteCode" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" autocomplete="off" disabled></div>'}<div class="field full"><button class="primary-button" type="submit">保存してホームへ</button><button type="button" class="secondary-button" data-auth-action="sign-out">ログアウト</button></div></form><div class="auth-error" id="authError"></div></section>`;
+        const groupFields = existingProfile ? '' : `<fieldset class="field full" style="border:0;padding:0;margin:0"><legend class="field" style="margin-bottom:7px">登録方法</legend><div class="auth-mode-options"><label class="auth-mode-option"><input type="radio" name="onboardingMode" value="create" checked required><span>部活・団体を新しく登録する（管理者アカウント）</span></label><label class="auth-mode-option"><input type="radio" name="onboardingMode" value="join" required><span>既存の部活に参加する（一般部員アカウント）</span></label></div></fieldset><div class="field full" id="onboardingCreateFields"><label for="onboardingSchoolName">学校名</label><input id="onboardingSchoolName" name="schoolName" autocomplete="organization" placeholder="例：青葉高校" required></div><div class="field full" id="onboardingClubFields"><label for="onboardingClubName">部活・団体名</label><input id="onboardingClubName" name="clubName" placeholder="例：吹奏楽部" required></div><div class="field full" id="onboardingJoinFields" hidden><label for="onboardingInviteCode">招待コード</label><input id="onboardingInviteCode" name="inviteCode" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" autocomplete="off" placeholder="12桁のコード" disabled></div>`;
+        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>初期設定</h1><p class="auth-message">${existingProfile ? 'プロフィールを完成させてください。' : '認証が完了しました。プロフィールと所属団体を設定してください。'}</p><form id="completeOnboardingForm" class="field-grid">${groupFields}<div class="field full"><label for="onboardingName">ニックネーム・氏名</label><input id="onboardingName" name="fullName" autocomplete="name" maxlength="120" required></div><div class="field"><label for="onboardingGrade">現在の学年</label><select id="onboardingGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="onboardingPart">パート（任意）</label><input id="onboardingPart" name="part" autocomplete="off" placeholder="例：Alto Sax"></div><div class="field full"><button class="primary-button" type="submit">保存してホームへ</button><button type="button" class="secondary-button" data-auth-action="sign-out">ログアウト</button></div></form><div class="auth-error" id="authError"></div></section>`;
         updateA2hsBanner();
         return;
       }
@@ -2237,21 +2238,22 @@ function renderAdmin() {
     modalBackdrop.addEventListener('click', event => { if(event.target===modalBackdrop && !privacyPolicyModalOpen) closeModal(); });
     document.addEventListener('keydown', event => { if(event.key==='Escape' && !privacyPolicyModalOpen) closeModal(); });
     document.addEventListener('change', event => {
-      if (event.target.name === 'registrationMode') { signupType = event.target.value; renderAuthGate(); return; }
-      if (event.target.id === 'onboardingMode') {
+      if (event.target.name === 'onboardingMode') {
         const joining = event.target.value === 'join';
         const createFields = document.getElementById('onboardingCreateFields');
+        const clubFields = document.getElementById('onboardingClubFields');
         const joinFields = document.getElementById('onboardingJoinFields');
-        if (createFields) {
-          createFields.hidden = joining;
-          createFields.querySelectorAll('input').forEach(input => { input.disabled = joining; input.required = !joining; });
-        }
+        [createFields, clubFields].filter(Boolean).forEach(fields => {
+          fields.hidden = joining;
+          fields.querySelectorAll('input').forEach(input => { input.disabled = joining; input.required = !joining; });
+        });
         if (joinFields) {
           joinFields.hidden = !joining;
           joinFields.querySelectorAll('input').forEach(input => { input.disabled = !joining; input.required = joining; });
         }
         return;
       }
+      if (event.target.name === 'registrationMode') { signupType = event.target.value; renderAuthGate(); return; }
       if(event.target.id==='lostPhoto' && event.target.files[0]) { const reader=new FileReader();reader.onload=()=>{const preview=document.getElementById('lostPreview');preview.src=reader.result;preview.style.display='block';};reader.readAsDataURL(event.target.files[0]); }
     });
     document.addEventListener('submit', async event => {
@@ -2284,7 +2286,7 @@ function renderAdmin() {
         const fullName = String(values.get('fullName') || '').trim();
         const grade = Number(values.get('grade'));
         const part = String(values.get('part') || '').trim();
-        const registrationMode = onboardingProfile ? 'complete' : String(values.get('registrationMode') || '');
+        const registrationMode = onboardingProfile ? 'complete' : String(values.get('onboardingMode') || '');
         submitButton.disabled = true;
         try {
           if (!fullName) throw new Error('ニックネーム・氏名を入力してください。');
