@@ -1,4 +1,4 @@
-const CACHE_NAME = "tutti-shell-v2";
+const CACHE_NAME = "tutti-shell-v3";
 const SHELL_URLS = [
   "/",
   "/index.html",
@@ -50,13 +50,13 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => cached || fetch(request).then((response) => {
+    fetch(request, { cache: "no-cache" }).then((response) => {
       if (response.ok) {
         const copy = response.clone();
         caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
       }
       return response;
-    })),
+    }).catch(async () => (await caches.match(request)) || Response.error()),
   );
 });
 
