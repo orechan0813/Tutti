@@ -373,6 +373,86 @@
     .coach-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
     .coach-actions .coach-skip { margin-right: auto; border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
     .coach-tooltip .line-share-button { min-height: 38px; }
+    .tool-page { width: min(760px, 100%); margin: 0 auto; }
+    .tool-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+    .tool-heading h1 { margin-top: 3px; }
+    .tool-mode-tabs { display: inline-flex; flex: 0 0 auto; gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: #e9eee9; }
+    .tool-mode-tab { min-height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 700; }
+    .tool-mode-tab.active { background: var(--surface); color: var(--green); box-shadow: 0 1px 4px rgba(25,51,47,.1); }
+    .tuner-tool-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+    .metronome-panel { display: grid; gap: 20px; padding: clamp(16px, 3vw, 26px); }
+    .metro-tempo { width: min(460px, 100%); margin: 0 auto; }
+    .metro-tempo-controls { display: flex; align-items: center; justify-content: center; gap: 20px; }
+    .metro-adjust { width: 48px; height: 48px; flex: 0 0 48px; border: 1px solid var(--line); border-radius: 50%; background: var(--page); color: var(--green); cursor: pointer; font-size: 23px; touch-action: none; user-select: none; }
+    .metro-adjust:active { background: var(--green-pale); transform: scale(.96); }
+    .metro-readout { min-width: 190px; text-align: center; }
+    .metro-readout > div:first-child { display: flex; align-items: baseline; justify-content: center; gap: 7px; }
+    .metro-bpm { font-size: 64px; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1; }
+    .metro-unit { color: var(--muted); font-size: 11px; font-weight: 700; }
+    .metro-mark { margin-top: 6px; color: var(--green); font-size: 14px; font-style: italic; font-weight: 700; }
+    .metro-range, .metro-volume input { width: 100%; accent-color: var(--green); cursor: pointer; }
+    .metro-range { margin: 22px 0 0; }
+    .metro-config { display: grid; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .metro-beat-tap { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .metro-tap { min-height: 39px; color: var(--green); }
+    .beat-select, .subdivision-select { display: flex; align-items: center; gap: 5px; }
+    .beat-select-button { width: 35px; height: 35px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 700; }
+    .beat-select-button.selected, .subdivision-button.selected { border-color: var(--green); background: var(--green-pale); color: var(--green); }
+    .metro-subdivision { display: grid; gap: 8px; }
+    .metro-caption, .metro-gauge-label { color: var(--muted); font-size: 10px; font-weight: 700; }
+    .subdivision-select { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .subdivision-button { min-height: 56px; display: grid; align-content: center; justify-items: center; gap: 1px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--muted); cursor: pointer; }
+    .subdivision-button span { font-size: 19px; line-height: 1.15; }
+    .subdivision-button small { font-size: 9px; }
+    .metro-play-area { display: grid; justify-items: center; gap: 12px; }
+    .metro-play { width: min(250px, 72vw); aspect-ratio: 2.45 / 1; display: flex; align-items: center; justify-content: center; gap: 12px; border: 0; border-radius: 12px; background: var(--green); color: #fff; box-shadow: 0 7px 18px rgba(47,113,97,.2); cursor: pointer; font-size: 18px; font-weight: 700; }
+    .metro-play:active { transform: translateY(1px); filter: brightness(.95); }
+    .metro-play-symbol { font-size: 24px; }
+    .metro-play-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+    .metro-option { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); cursor: pointer; font-size: 11px; }
+    .metro-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
+    .metro-gauge-wrap { display: grid; gap: 12px; }
+    .metro-beats { min-height: 68px; display: flex; align-items: center; justify-content: center; gap: clamp(9px, 3vw, 21px); }
+    .metro-beat { width: clamp(36px, 10vw, 56px); aspect-ratio: 1; flex: 0 0 auto; border: 2px solid #d6e0d9; border-radius: 50%; background: linear-gradient(to top, var(--green) var(--beat-fill, 0%), #eef2ee var(--beat-fill, 0%)); transition: border-color .12s, box-shadow .12s; }
+    .metro-beat.current { border-color: var(--green); box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 15%, transparent); }
+    .metro-volume { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; align-items: center; gap: 12px; color: var(--muted); font-size: 10px; }
+    .volume-mark { color: var(--green); font-size: 16px; }
+    .tuner-panel { display: grid; gap: 14px; padding: 16px clamp(13px, 3vw, 25px) 20px; }
+    .tuner-mini-bar { min-height: 48px; display: flex; align-items: center; gap: 7px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .tuner-mini-tempo { min-height: 36px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--green-pale); color: var(--green); cursor: pointer; font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
+    .tuner-mini-play { flex: 0 0 36px; }
+    .tuner-mini-mode { min-height: 34px; flex: 1; padding: 0 7px; border: 0; background: transparent; color: var(--green); cursor: pointer; text-align: right; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .tuner-reference-note, .tuner-transposition { min-height: 34px; max-width: 126px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); font-size: 10px; }
+    .tuning-fork-button { min-height: 36px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--green); cursor: pointer; font-size: 12px; white-space: nowrap; }
+    .tuning-fork-button.active { border-color: var(--green); background: var(--green-pale); }
+    .tuner-settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px; }
+    .tuner-a4-control { display: flex; align-items: center; gap: 7px; }
+    .tuner-a4-control strong { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .tuner-a4-control button { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--green); cursor: pointer; }
+    .tuner-setting-label { color: var(--muted); font-size: 9px; }
+    .tuner-style-button { min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--green); cursor: pointer; font-size: 10px; }
+    .tuner-meter-wrap { display: grid; justify-items: center; text-align: center; }
+    .tuner-meter-readout { min-height: 22px; color: var(--muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tuner-meter-readout.in-tune, .tuner-cent-readout.in-tune, .tuner-needle.in-tune { color: #37945f; }
+    .tuner-meter { width: min(390px, 100%); height: auto; overflow: visible; }
+    .tuner-arc { fill: none; stroke: var(--line); stroke-width: 2; }
+    .tuner-tick { stroke: #9aa79f; stroke-width: 1.4; }
+    .tuner-tick.major { stroke: var(--ink); stroke-width: 2; }
+    .tuner-tick-label { fill: var(--muted); font-size: 9px; text-anchor: middle; }
+    .tuner-needle { color: var(--coral); transform-box: view-box; }
+    .tuner-needle line { stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+    .tuner-needle circle { fill: currentColor; }
+    .tuner-needle.in-tune { color: #37945f; filter: drop-shadow(0 0 4px rgba(55,148,95,.5)); }
+    .tuner-cent-readout { fill: var(--ink); font-size: 12px; font-weight: 700; }
+    .tuner-cent-readout.in-tune { fill: #37945f; }
+    .tuner-note-display { min-height: 76px; color: var(--ink); font-size: 62px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .tuner-note-display.in-tune { color: #37945f; text-shadow: 0 0 14px rgba(55,148,95,.24); }
+    .tuner-mic-status { min-height: 18px; color: var(--muted); font-size: 10px; }
+    .tuner-mic-button { min-width: 145px; }
+    .tuner-chart-wrap { display: grid; gap: 7px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .tuner-chart-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 9px; }
+    #tunerPitchChart { display: block; width: 100%; height: 94px; }
+    body.metro-flash { box-shadow: inset 0 0 0 5px var(--yellow); }
     @media (max-width: 1050px) {
       .content { padding-right: 25px; padding-left: 25px; }
       .topbar { padding: 0 25px; }
@@ -397,6 +477,16 @@
       .song-row { grid-template-columns: 34px minmax(0,1fr) auto; gap: 8px; padding: 10px; }
       .song-actions { gap: 4px; }
       .song-actions a, .song-actions button { min-width: 29px; padding: 0 6px; }
+      .tool-heading { align-items: flex-start; flex-direction: column; }
+      .tool-mode-tabs { width: 100%; }
+      .tool-mode-tab { flex: 1; }
+      .metro-beat-tap { align-items: stretch; flex-direction: column; }
+      .metro-tap { width: 100%; }
+      .tuner-mini-bar { flex-wrap: wrap; }
+      .tuner-mini-mode { order: 2; flex: 1 1 100%; text-align: left; }
+      .tuner-reference-note { margin-left: auto; }
+      .tuner-settings-row { justify-content: center; }
+      .tuner-a4-control { flex-basis: 100%; justify-content: center; }
     }
     @media (max-width: 440px) {
       .stats-grid { gap: 9px; }

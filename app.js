@@ -53,6 +53,7 @@
     let currentProfile = null;
     let realtimeChannel = null;
     let loadSequence = 0;
+    let sessionLoadUserId = null;
     const welcomeEmailAttempts = new Set();
     let authMessage = '';
     let authMode = 'signin';
@@ -63,6 +64,15 @@
     let onboardingRequired = false;
     let onboardingProfile = null;
     let activePage = 'home';
+    const tunerState = {
+      view: 'metronome', bpm: 120, beats: 4, subdivision: 1, volume: 0.55,
+      flash: false, vibrate: false, a4: (() => { try { const value = Number(localStorage.getItem('tutti.tuner.a4')); return value >= 435 && value <= 446 ? value : 442; } catch { return 442; } })(),
+      transposition: 'C', noteStyle: 'letters', tapTimes: [], audioContext: null, scheduler: null,
+      nextTickTime: 0, tickCount: 0, beatEvents: [], currentBeat: { time: 0, index: 0 },
+      backgroundAudio: null, referenceOscillator: null, referenceGain: null, referenceNote: 'A4',
+      micContext: null, micStream: null, analyser: null, micBuffer: null, micActive: false,
+      micError: '', pitch: null, pitchHistory: [], lastPitchAt: 0, animationFrame: 0, flashTimer: null
+    };
     let coachmark = { active: false, step: 0, stage: '' };
     let coachmarkTarget = null;
     let coachmarkTransitionTimer = null;
@@ -149,6 +159,28 @@
     const activeSchoolKey = userId => `tutti.activeSchool.${userId}`;
     const readActiveSchool = userId => { try { return localStorage.getItem(activeSchoolKey(userId)); } catch { return null; } };
     const saveActiveSchool = (userId, schoolId) => { try { localStorage.setItem(activeSchoolKey(userId), schoolId); } catch {} };
+    const cachedWorkspaceKey = userId => `tutti.cachedWorkspace.${userId}`;
+    function readCachedWorkspace(userId) {
+      try {
+        const cached = JSON.parse(localStorage.getItem(cachedWorkspaceKey(userId)) || 'null');
+        return cached?.userId === userId && cached.schoolId ? cached : null;
+      } catch { return null; }
+    }
+    function saveCachedWorkspace() {
+      if (demoActive || !currentSession?.user?.id || !data.schoolId) return;
+      const cached = {
+        schoolId: data.schoolId,
+        schoolName: data.schoolName,
+        clubName: data.clubName,
+        userName: data.userName,
+        userId: data.userId,
+        isAdmin: data.isAdmin,
+        isOwner: data.isOwner,
+        theme: data.theme,
+        inviteCode: data.inviteCode
+      };
+      try { localStorage.setItem(cachedWorkspaceKey(currentSession.user.id), JSON.stringify(cached)); } catch {}
+    }
     async function loadAnnouncementRows(schoolId) {
       let result = await supabaseClient.from('announcements').select('id, title, body, created_at, author_id, recipient_ids').eq('school_id', schoolId).order('created_at', { ascending: false });
       if (result.error && result.error.code === '42703') {
@@ -289,6 +321,7 @@
       }
       if (sequence !== loadSequence) return;
       authMessage = '';
+      saveCachedWorkspace();
       subscribeToWorkspace(schoolId);
       render();
       if (!demoActive && !coachmark.active && data.isOwner && user.user_metadata?.registration_mode === 'create'
@@ -402,7 +435,7 @@
     function handleWorkspaceError(error) {
       console.error('Supabase workspace load failed', error);
       authMessage = 'Supabaseからデータを取得できませんでした。SQLの適用状態と接続設定を確認してください。';
-      currentProfile = null;
+      if (!data.schoolId) currentProfile = null;
       render();
     }
     /* ===== 部活専用アカウントへの移行案内 ===== */
@@ -491,6 +524,13 @@
       }
     });
     async function applySession(session) {
+      const previousUserId = currentSession?.user?.id;
+      const userId = session?.user?.id;
+      const sameUser = Boolean(userId && previousUserId === userId);
+      if (sameUser) {
+        currentSession = session;
+        if (currentProfile || onboardingRequired || sessionLoadUserId === userId) return;
+      }
       currentSession = session;
       if (session?.user) {
         pendingConfirmationEmail = '';
@@ -500,10 +540,15 @@
         onboardingProfile = null;
       }
       if (realtimeChannel) { supabaseClient.removeChannel(realtimeChannel); realtimeChannel = null; }
-      currentProfile = null;
-      loadSequence++;
-      data = emptyWorkspace();
       if (!session?.user) {
+        stopTunerMic();
+        if (tunerState.referenceOscillator) { try { tunerState.referenceOscillator.stop(); } catch {} tunerState.referenceOscillator = null; }
+        stopMetronome();
+        if (previousUserId) { try { localStorage.removeItem(cachedWorkspaceKey(previousUserId)); } catch {} }
+        currentProfile = null;
+        loadSequence++;
+        sessionLoadUserId = null;
+        data = emptyWorkspace();
         migrationShown.clear();
         authMode = 'signin';
         authMessage = '';
@@ -512,17 +557,41 @@
         render();
         return;
       }
-      authMessage = '所属団体のデータを読み込んでいます。';
-      render();
-      const claimed = await claimSchoolTransfer();
-      try { await loadWorkspace(session.user); } catch (error) { handleWorkspaceError(error); }
-      if (claimed && claimed.status === 'claimed') showToast('部活専用アカウントへの移行が完了しました');
-      maybeShowMigrationNotice();
+      if (!sameUser) {
+        if (previousUserId) {
+          stopTunerMic();
+          if (tunerState.referenceOscillator) { try { tunerState.referenceOscillator.stop(); } catch {} tunerState.referenceOscillator = null; }
+          stopMetronome();
+        }
+        currentProfile = null;
+        loadSequence++;
+        data = emptyWorkspace();
+        const cached = readCachedWorkspace(userId);
+        if (cached) {
+          data = { ...data, ...cached, theme: cached.theme || data.theme };
+          currentProfile = { id: userId, school_id: cached.schoolId, full_name: cached.userName, is_admin: cached.isAdmin, is_onboarded: true };
+          onboardingRequired = false;
+          onboardingProfile = null;
+          authMessage = '';
+        } else {
+          authMessage = '所属団体のデータを読み込んでいます。';
+        }
+        render();
+      }
+      sessionLoadUserId = userId;
+      try {
+        const claimed = await claimSchoolTransfer();
+        try { await loadWorkspace(session.user); } catch (error) { handleWorkspaceError(error); }
+        if (claimed && claimed.status === 'claimed') showToast('部活専用アカウントへの移行が完了しました');
+        maybeShowMigrationNotice();
+      } finally {
+        if (sessionLoadUserId === userId) sessionLoadUserId = null;
+      }
     }
     const setActiveNav = page => {
-      const tabPage = { library: 'activity', equipment: 'activity', admin: 'settings' };
+      const tabPage = { library: 'activity', equipment: 'activity', tuner: 'activity', admin: 'settings' };
       document.querySelectorAll('.bottom-nav-item[data-page]').forEach(item => item.classList.toggle('active', item.dataset.page === (tabPage[page] || page)));
-      const labels = { home: 'ホーム', calendar: 'カレンダー', library: '楽譜・音源', equipment: '備品貸出', activity: '活動・備品', settings: '設定・管理', admin: '管理者画面' };
+      const labels = { home: 'ホーム', calendar: 'カレンダー', library: '楽譜・音源', equipment: '備品貸出', tuner: 'チューナー・メトロノーム', activity: '活動・備品', settings: '設定・管理', admin: '管理者画面' };
       document.getElementById('crumbTitle').textContent = labels[page] || 'ホーム';
     };
     /* ===== アクセス数のカウント（Tutti全体 / デモ画面） ===== */
@@ -570,6 +639,7 @@
       if (activePage === 'library') renderLibrary();
       if (activePage === 'equipment') renderEquipment();
       if (activePage === 'activity') renderActivityHub();
+      if (activePage === 'tuner') renderTunerTool();
       if (activePage === 'settings') renderSettings();
       if (activePage === 'admin') data.isAdmin ? renderAdmin() : (activePage = 'home', render());
     }
@@ -1025,11 +1095,366 @@ function renderAdmin() {
       }).join('');
       content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">EQUIPMENT</div><h1>備品貸出</h1><div class="subheading">部の備品を、誰がいくつ借りているか一目でわかります。</div></div>${data.isAdmin ? '<button class="primary-button" data-action="equip-add">＋　備品を追加</button>' : ''}</div><div class="equip-grid">${cards || `<div class="empty-state">${data.isAdmin ? '備品がまだありません。「＋ 備品を追加」から、備品名と持っている個数を登録してください。' : '備品はまだ登録されていません。'}</div>`}</div>`;
     }
+    function tempoMark(bpm) {
+      if (bpm < 40) return 'Largo';
+      if (bpm < 60) return 'Adagio';
+      if (bpm < 76) return 'Andante';
+      if (bpm < 108) return 'Moderato';
+      if (bpm < 120) return 'Allegretto';
+      if (bpm < 156) return 'Allegro';
+      if (bpm < 176) return 'Vivace';
+      return 'Presto';
+    }
+    function syncMetroReadouts() {
+      document.querySelectorAll('[data-metro-bpm]').forEach(node => { node.textContent = String(tunerState.bpm); });
+      document.querySelectorAll('[data-metro-mark]').forEach(node => { node.textContent = tempoMark(tunerState.bpm); });
+      const range = document.getElementById('metroRange');
+      if (range) range.value = String(tunerState.bpm);
+      const volume = document.getElementById('metroVolume');
+      if (volume) volume.value = String(Math.round(tunerState.volume * 100));
+      document.querySelectorAll('[data-action="metro-start-stop"], [data-action="metro-mini-toggle"]').forEach(button => {
+        const label = tunerState.scheduler ? 'メトロノームを停止' : 'メトロノームを再生';
+        button.textContent = tunerState.scheduler ? '■' : '▶';
+        button.setAttribute('aria-label', label);
+      });
+      if (tunerState.scheduler && 'mediaSession' in navigator && window.MediaMetadata) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: `メトロノーム (BPM ${tunerState.bpm})`, artist: data.clubName || 'Tutti', album: 'Tutti' });
+      }
+    }
+    function setMetroBpm(value) {
+      tunerState.bpm = Math.max(30, Math.min(250, Math.round(Number(value) || 120)));
+      if (tunerState.scheduler) tunerState.nextTickTime = Math.min(tunerState.nextTickTime, (tunerState.audioContext?.currentTime || 0) + 0.025);
+      syncMetroReadouts();
+    }
+    function metroAudioContext() {
+      if (!tunerState.audioContext) tunerState.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      return tunerState.audioContext;
+    }
+    function scheduleMetroClick(context, time, accent, subdivision) {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(accent ? 1560 : subdivision ? 760 : 1120, time);
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.008, tunerState.volume * (accent ? 0.19 : subdivision ? 0.085 : 0.14)), time + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
+      oscillator.connect(gain); gain.connect(context.destination);
+      oscillator.start(time); oscillator.stop(time + 0.06);
+    }
+    function startMetroBackgroundAudio() {
+      if (!tunerState.backgroundAudio) {
+        const audio = document.createElement('audio');
+        audio.loop = true;
+        audio.setAttribute('playsinline', '');
+        audio.src = SILENT_WAV;
+        audio.hidden = true;
+        document.body.appendChild(audio);
+        tunerState.backgroundAudio = audio;
+      }
+      tunerState.backgroundAudio.play().catch(() => {});
+    }
+    function registerMetroMediaSession() {
+      if (!('mediaSession' in navigator)) return;
+      try {
+        if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: `メトロノーム (BPM ${tunerState.bpm})`, artist: data.clubName || 'Tutti', album: 'Tutti' });
+        navigator.mediaSession.playbackState = 'playing';
+        navigator.mediaSession.setActionHandler('play', startMetronome);
+        navigator.mediaSession.setActionHandler('pause', stopMetronome);
+        navigator.mediaSession.setActionHandler('stop', stopMetronome);
+      } catch {}
+    }
+    function restorePlayerMediaSession() {
+      if (!('mediaSession' in navigator)) return;
+      const audio = playerState.audio;
+      try {
+        if (audio && playerState.songId) {
+          navigator.mediaSession.setActionHandler('play', () => audio.play().catch(() => {}));
+          navigator.mediaSession.setActionHandler('pause', () => audio.pause());
+          navigator.mediaSession.setActionHandler('stop', closePlayer);
+          navigator.mediaSession.setActionHandler('seekto', detail => { if (Number.isFinite(detail.seekTime)) audio.currentTime = detail.seekTime; });
+          navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
+        } else {
+          ['play', 'pause', 'stop', 'seekto'].forEach(action => { try { navigator.mediaSession.setActionHandler(action, null); } catch {} });
+          navigator.mediaSession.metadata = null;
+          navigator.mediaSession.playbackState = 'none';
+        }
+      } catch {}
+    }
+    async function startMetronome() {
+      if (tunerState.scheduler) return;
+      try {
+        const context = metroAudioContext();
+        if (context.state === 'suspended') await context.resume();
+        const now = context.currentTime;
+        tunerState.tickCount = 1;
+        tunerState.currentBeat = { time: now, index: 0 };
+        tunerState.beatEvents = [];
+        tunerState.nextTickTime = now + 60 / tunerState.bpm / tunerState.subdivision;
+        scheduleMetroClick(context, now, true, false);
+        tunerState.scheduler = window.setInterval(() => {
+          if (context.state === 'suspended') context.resume().catch(() => {});
+          const horizon = context.currentTime + 0.12;
+          let scheduled = 0;
+          while (tunerState.nextTickTime < horizon && scheduled++ < 24) {
+            const step = tunerState.tickCount;
+            const beat = Math.floor(step / tunerState.subdivision) % tunerState.beats;
+            const subdivision = step % tunerState.subdivision;
+            const accent = beat === 0 && subdivision === 0;
+            scheduleMetroClick(context, tunerState.nextTickTime, accent, subdivision > 0);
+            if (subdivision === 0) tunerState.beatEvents.push({ time: tunerState.nextTickTime, index: beat });
+            tunerState.nextTickTime += 60 / tunerState.bpm / tunerState.subdivision;
+            tunerState.tickCount++;
+          }
+        }, 25);
+        startMetroBackgroundAudio();
+        registerMetroMediaSession();
+        syncMetroReadouts();
+        ensureToolAnimation();
+      } catch (error) {
+        console.error('Metronome could not start', error);
+        showToast('メトロノームを開始できませんでした');
+      }
+    }
+    function stopMetronome() {
+      if (tunerState.scheduler) window.clearInterval(tunerState.scheduler);
+      tunerState.scheduler = null;
+      tunerState.beatEvents = [];
+      if (tunerState.backgroundAudio) tunerState.backgroundAudio.pause();
+      syncMetroReadouts();
+      restorePlayerMediaSession();
+    }
+    function setSubdivision(value) {
+      tunerState.subdivision = Math.max(1, Math.min(4, Number(value) || 1));
+      if (tunerState.scheduler && tunerState.audioContext) {
+        tunerState.tickCount = Math.ceil(tunerState.tickCount / tunerState.subdivision) * tunerState.subdivision;
+        tunerState.nextTickTime = tunerState.audioContext.currentTime + 0.03;
+      }
+      document.querySelectorAll('[data-subdivision]').forEach(button => button.classList.toggle('selected', Number(button.dataset.subdivision) === tunerState.subdivision));
+    }
+    function drawMetronomeBeats() {
+      const container = document.getElementById('metroBeats');
+      if (!container) return;
+      if (container.childElementCount !== tunerState.beats) {
+        container.innerHTML = Array.from({ length: tunerState.beats }, (_, index) => `<span class="metro-beat" data-beat-index="${index}" aria-label="${index + 1}拍目"></span>`).join('');
+      }
+      container.querySelectorAll('.metro-beat').forEach((dot, index) => dot.classList.toggle('current', tunerState.scheduler && index === tunerState.currentBeat.index));
+    }
+    function updateMetroBeatGauge(now) {
+      const container = document.getElementById('metroBeats');
+      if (!container) return;
+      const elapsed = Math.max(0, now - tunerState.currentBeat.time);
+      const fill = tunerState.scheduler ? Math.max(0, Math.min(1, elapsed / (60 / tunerState.bpm))) : 0;
+      container.querySelectorAll('.metro-beat').forEach((dot, index) => {
+        dot.style.setProperty('--beat-fill', `${index === tunerState.currentBeat.index ? fill * 100 : 0}%`);
+        dot.classList.toggle('current', tunerState.scheduler && index === tunerState.currentBeat.index);
+      });
+    }
+    function tunerNoteName(midi) {
+      const sharp = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+      const japanese = ['ド', 'ド♯', 'レ', 'ミ♭', 'ミ', 'ファ', 'ファ♯', 'ソ', 'ラ♭', 'ラ', 'シ♭', 'シ'];
+      const names = tunerState.noteStyle === 'japanese' ? japanese : sharp;
+      const note = ((midi % 12) + 12) % 12;
+      return `${names[note]}${Math.floor(midi / 12) - 1}`;
+    }
+    function renderTunerMeterTicks() {
+      return Array.from({ length: 11 }, (_, index) => {
+        const cents = -50 + index * 10;
+        const angle = Math.PI - (index / 10) * Math.PI;
+        const x1 = 160 + Math.cos(angle) * 112, y1 = 158 - Math.sin(angle) * 112;
+        const x2 = 160 + Math.cos(angle) * (index % 5 === 0 ? 128 : 122), y2 = 158 - Math.sin(angle) * (index % 5 === 0 ? 128 : 122);
+        const tx = 160 + Math.cos(angle) * 95, ty = 158 - Math.sin(angle) * 95 + 4;
+        return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="tuner-tick ${index % 5 === 0 ? 'major' : ''}"/>${index % 5 === 0 ? `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" class="tuner-tick-label">${cents > 0 ? '+' : ''}${cents}</text>` : ''}`;
+      }).join('');
+    }
+    function renderTunerTool() {
+      const modeTabs = `<div class="tool-mode-tabs" role="tablist" aria-label="音楽ツール"><button type="button" class="tool-mode-tab ${tunerState.view === 'metronome' ? 'active' : ''}" data-tool-view="metronome" role="tab" aria-selected="${tunerState.view === 'metronome'}">メトロノーム</button><button type="button" class="tool-mode-tab ${tunerState.view === 'tuner' ? 'active' : ''}" data-tool-view="tuner" role="tab" aria-selected="${tunerState.view === 'tuner'}">チューナー</button></div>`;
+      if (tunerState.view === 'metronome') {
+        content.innerHTML = `<div class="tool-page"><div class="tool-heading"><div><div class="eyebrow">PRACTICE TOOLS</div><h1>チューナー・メトロノーム</h1></div>${modeTabs}</div>
+          <section class="tuner-tool-panel metronome-panel"><div class="metro-tempo"><div class="metro-tempo-controls"><button type="button" class="metro-adjust" data-metro-step="-1" aria-label="BPMを下げる">−</button><div class="metro-readout"><div><span class="metro-bpm" data-metro-bpm>${tunerState.bpm}</span><span class="metro-unit">BPM</span></div><div class="metro-mark" data-metro-mark>${tempoMark(tunerState.bpm)}</div></div><button type="button" class="metro-adjust" data-metro-step="1" aria-label="BPMを上げる">＋</button></div><input id="metroRange" class="metro-range" type="range" min="30" max="250" value="${tunerState.bpm}" aria-label="テンポ BPM"></div>
+          <div class="metro-config"><div class="metro-beat-tap"><button type="button" class="secondary-button metro-tap" data-action="metro-tap">⌁ <span>タップテンポ</span></button><div class="beat-select" aria-label="拍子">${[1,2,3,4,5,6].map(count => `<button type="button" class="beat-select-button ${tunerState.beats === count ? 'selected' : ''}" data-beats="${count}" aria-label="${count}拍子">${count}</button>`).join('')}</div></div><div class="metro-subdivision"><span class="metro-caption">音符の細かさ</span><div class="subdivision-select">${[[1,'♩','4分音符'],[2,'♫','8分音符'],[3,'♬','3連符'],[4,'▦','16分音符']].map(([count,icon,label]) => `<button type="button" class="subdivision-button ${tunerState.subdivision === count ? 'selected' : ''}" data-subdivision="${count}" aria-label="${label}"><span>${icon}</span><small>${label}</small></button>`).join('')}</div></div></div>
+          <div class="metro-play-area"><button type="button" class="metro-play" data-action="metro-start-stop" aria-label="${tunerState.scheduler ? 'メトロノームを停止' : 'メトロノームを再生'}"><span class="metro-play-symbol">${tunerState.scheduler ? '■' : '▶'}</span><span>${tunerState.scheduler ? '停止' : 'スタート'}</span></button><div class="metro-play-options"><label class="metro-option"><input type="checkbox" data-action="metro-flash" ${tunerState.flash ? 'checked' : ''}><span>画面フラッシュ</span></label><label class="metro-option"><input type="checkbox" data-action="metro-vibrate" ${tunerState.vibrate ? 'checked' : ''}><span>バイブレーション</span></label></div></div>
+          <div class="metro-gauge-wrap"><div class="metro-gauge-label">拍の流れ</div><div class="metro-beats" id="metroBeats"></div></div><label class="metro-volume"><span>音量</span><input id="metroVolume" type="range" min="0" max="100" value="${Math.round(tunerState.volume * 100)}" aria-label="メトロノーム音量"><span class="volume-mark">♪</span></label></section></div>`;
+        drawMetronomeBeats();
+        syncMetroReadouts();
+        if (tunerState.scheduler) ensureToolAnimation();
+        return;
+      }
+      const noteDisplay = tunerState.pitch ? tunerNoteName(tunerState.pitch.displayMidi) : '—';
+      const frequencyDisplay = tunerState.pitch ? `${tunerNoteName(tunerState.pitch.displayMidi)} : ${Math.round(tunerState.pitch.frequency)}Hz` : '音を検出していません';
+      content.innerHTML = `<div class="tool-page"><div class="tool-heading"><div><div class="eyebrow">PRACTICE TOOLS</div><h1>チューナー・メトロノーム</h1></div>${modeTabs}</div>
+        <section class="tuner-tool-panel tuner-panel"><div class="tuner-mini-bar"><button type="button" class="tuner-mini-tempo" data-action="metro-mini-bpm" aria-label="タップしてBPMを1上げる">♩ = <strong data-metro-bpm>${tunerState.bpm}</strong></button><button type="button" class="icon-button tuner-mini-play" data-action="metro-mini-toggle" aria-label="メトロノームを再生">${tunerState.scheduler ? '■' : '▶'}</button><button type="button" class="tuner-mini-mode" data-tool-view="metronome">メトロノーム画面へ →</button><button type="button" class="tuning-fork-button ${tunerState.referenceOscillator ? 'active' : ''}" data-action="tuner-reference" aria-label="基準音を再生・停止">♮ <span>${tunerState.referenceOscillator ? '音叉停止' : '音叉'}</span></button></div>
+        <div class="tuner-settings-row"><select class="tuner-reference-note" data-tuner-reference-note aria-label="音叉の基準音"><option value="A4" ${tunerState.referenceNote === 'A4' ? 'selected' : ''}>音叉 A4</option><option value="B♭4" ${tunerState.referenceNote === 'B♭4' ? 'selected' : ''}>音叉 B♭4</option><option value="F4" ${tunerState.referenceNote === 'F4' ? 'selected' : ''}>音叉 F4</option><option value="C5" ${tunerState.referenceNote === 'C5' ? 'selected' : ''}>音叉 C5</option></select><div class="tuner-a4-control"><span class="tuner-setting-label">基準ピッチ</span><button type="button" data-action="tuner-a4-step" data-step="-1" aria-label="基準ピッチを下げる">−</button><strong>A4 = <span id="tunerA4Value">${tunerState.a4}</span>Hz</strong><button type="button" data-action="tuner-a4-step" data-step="1" aria-label="基準ピッチを上げる">＋</button></div><select class="tuner-transposition" data-tuner-transposition aria-label="移調楽器"><option value="C" ${tunerState.transposition === 'C' ? 'selected' : ''}>実音 (C)</option><option value="Bb" ${tunerState.transposition === 'Bb' ? 'selected' : ''}>B♭管</option><option value="Eb" ${tunerState.transposition === 'Eb' ? 'selected' : ''}>E♭管</option><option value="F" ${tunerState.transposition === 'F' ? 'selected' : ''}>F管</option></select><button type="button" class="tuner-style-button" data-action="tuner-note-style">${tunerState.noteStyle === 'japanese' ? 'ドレミ表示' : 'CDE表示'}</button></div>
+        <div class="tuner-meter-wrap"><div class="tuner-meter-readout ${tunerState.pitch && Math.abs(tunerState.pitch.cents) <= 5 ? 'in-tune' : ''}" id="tunerMeterReadout">${frequencyDisplay}</div><svg class="tuner-meter" viewBox="0 0 320 190" role="img" aria-label="セントのずれを示す半円メーター"><path class="tuner-arc" d="M32 158 A128 128 0 0 1 288 158"/>${renderTunerMeterTicks()}<g id="tunerNeedle" class="tuner-needle ${tunerState.pitch && Math.abs(tunerState.pitch.cents) <= 5 ? 'in-tune' : ''}" transform="rotate(${(tunerState.pitch?.cents || 0) * 1.8} 160 158)"><line x1="160" y1="158" x2="160" y2="48"/><circle cx="160" cy="158" r="7"/></g><text class="tuner-cent-readout ${tunerState.pitch && Math.abs(tunerState.pitch.cents) <= 5 ? 'in-tune' : ''}" id="tunerCentReadout" x="160" y="144" text-anchor="middle">${tunerState.pitch ? `${tunerState.pitch.cents > 0 ? '+' : ''}${Math.round(tunerState.pitch.cents)}¢` : '—¢'}</text></svg><div class="tuner-note-display ${tunerState.pitch && Math.abs(tunerState.pitch.cents) <= 5 ? 'in-tune' : ''}" id="tunerNoteDisplay">${noteDisplay}</div><div class="tuner-mic-status" id="tunerMicStatus" aria-live="polite">${tunerState.micActive ? 'マイク入力中' : escapeHtml(tunerState.micError || 'マイクを開始して音を合わせます')}</div><button type="button" class="primary-button tuner-mic-button" data-action="tuner-mic-toggle">${tunerState.micActive ? 'マイクを停止' : 'マイクを開始'}</button></div>
+        <div class="tuner-chart-wrap"><div class="tuner-chart-head"><span>ピッチの推移</span><span>−40¢　0　＋40¢</span></div><canvas id="tunerPitchChart" aria-label="直近のピッチ推移"></canvas></div></section></div>`;
+      syncMetroReadouts();
+      ensureToolAnimation();
+    }
+    function ensureToolAnimation() {
+      if (tunerState.animationFrame) return;
+      const animate = now => {
+        tunerState.animationFrame = 0;
+        if (tunerState.scheduler && tunerState.audioContext) {
+          const audioNow = tunerState.audioContext.currentTime;
+          let event;
+          while (tunerState.beatEvents.length && tunerState.beatEvents[0].time <= audioNow) event = tunerState.beatEvents.shift();
+          if (event) {
+            tunerState.currentBeat = event;
+            if (tunerState.flash && document.visibilityState === 'visible') {
+              document.body.classList.add('metro-flash');
+              clearTimeout(tunerState.flashTimer);
+              tunerState.flashTimer = setTimeout(() => document.body.classList.remove('metro-flash'), 65);
+            }
+            if (tunerState.vibrate && document.visibilityState === 'visible' && navigator.vibrate) navigator.vibrate(event.index === 0 ? 24 : 14);
+          }
+          updateMetroBeatGauge(audioNow);
+        }
+        if (tunerState.micActive && tunerState.analyser && activePage === 'tuner') {
+          if (now - tunerState.lastPitchAt >= 70) {
+            tunerState.lastPitchAt = now;
+            analyzeTunerPitch(now);
+          }
+          drawTunerPitchChart(now);
+        }
+        if (tunerState.scheduler || tunerState.micActive) tunerState.animationFrame = requestAnimationFrame(animate);
+      };
+      tunerState.animationFrame = requestAnimationFrame(animate);
+    }
+    function analyzeTunerPitch(now) {
+      const analyser = tunerState.analyser, buffer = tunerState.micBuffer;
+      if (!analyser || !buffer) return;
+      analyser.getFloatTimeDomainData(buffer);
+      let mean = 0, rms = 0;
+      for (let index = 0; index < buffer.length; index++) { mean += buffer[index]; rms += buffer[index] * buffer[index]; }
+      mean /= buffer.length;
+      if (Math.sqrt(rms / buffer.length) < 0.012) { tunerState.pitch = null; updateTunerReadouts(); return; }
+      const sampleRate = tunerState.micContext.sampleRate;
+      const minLag = Math.max(2, Math.floor(sampleRate / 1000));
+      const maxLag = Math.min(buffer.length - 2, Math.ceil(sampleRate / 55));
+      const correlations = new Float32Array(maxLag + 1);
+      let bestLag = 0, bestCorrelation = 0;
+      for (let lag = minLag; lag <= maxLag; lag++) {
+        let cross = 0, leftEnergy = 0, rightEnergy = 0;
+        for (let index = 0; index < buffer.length - lag; index++) {
+          const left = buffer[index] - mean, right = buffer[index + lag] - mean;
+          cross += left * right; leftEnergy += left * left; rightEnergy += right * right;
+        }
+        const correlation = cross / Math.sqrt(leftEnergy * rightEnergy || 1);
+        correlations[lag] = correlation;
+        if (correlation > bestCorrelation) { bestCorrelation = correlation; bestLag = lag; }
+      }
+      if (!bestLag || bestCorrelation < 0.72) { tunerState.pitch = null; updateTunerReadouts(); return; }
+      const left = correlations[bestLag - 1], center = correlations[bestLag], right = correlations[bestLag + 1];
+      const adjustment = 0.5 * (left - right) / (left - 2 * center + right || 1);
+      const frequency = sampleRate / (bestLag + adjustment);
+      const rawMidi = 69 + 12 * Math.log2(frequency / tunerState.a4);
+      const concertMidi = Math.round(rawMidi);
+      const offsets = { C: 0, Bb: -2, Eb: -9, F: -7 };
+      tunerState.pitch = { frequency, cents: (rawMidi - concertMidi) * 100, concertMidi, displayMidi: concertMidi - offsets[tunerState.transposition] };
+      tunerState.pitchHistory.push({ time: now, cents: tunerState.pitch.cents });
+      tunerState.pitchHistory = tunerState.pitchHistory.filter(point => now - point.time <= 6000).slice(-180);
+      updateTunerReadouts();
+    }
+    function updateTunerReadouts() {
+      const pitch = tunerState.pitch;
+      if (pitch) {
+        const offsets = { C: 0, Bb: -2, Eb: -9, F: -7 };
+        pitch.displayMidi = pitch.concertMidi - offsets[tunerState.transposition];
+      }
+      const note = pitch ? tunerNoteName(pitch.displayMidi) : '—';
+      const inTune = Boolean(pitch && Math.abs(pitch.cents) <= 5);
+      const meter = document.getElementById('tunerMeterReadout');
+      if (!meter) return;
+      meter.textContent = pitch ? `${note} : ${Math.round(pitch.frequency)}Hz` : '音を検出していません';
+      meter.classList.toggle('in-tune', inTune);
+      const noteDisplay = document.getElementById('tunerNoteDisplay');
+      noteDisplay.textContent = note; noteDisplay.classList.toggle('in-tune', inTune);
+      const needle = document.getElementById('tunerNeedle');
+      needle.setAttribute('transform', `rotate(${pitch ? pitch.cents * 1.8 : 0} 160 158)`);
+      needle.classList.toggle('in-tune', inTune);
+      const cents = document.getElementById('tunerCentReadout');
+      cents.textContent = pitch ? `${pitch.cents > 0 ? '+' : ''}${Math.round(pitch.cents)}¢` : '—¢';
+      cents.classList.toggle('in-tune', inTune);
+      const a4 = document.getElementById('tunerA4Value');
+      if (a4) a4.textContent = String(tunerState.a4);
+    }
+    function drawTunerPitchChart(now) {
+      const canvas = document.getElementById('tunerPitchChart');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const ratio = window.devicePixelRatio || 1;
+      const width = Math.round(rect.width * ratio), height = Math.round(rect.height * ratio);
+      if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+      const context = canvas.getContext('2d');
+      context.clearRect(0, 0, width, height);
+      context.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--line').trim() || '#e6eae3';
+      context.lineWidth = ratio;
+      for (let row = 0; row <= 4; row++) {
+        const y = Math.round(row * height / 4) + .5;
+        context.beginPath(); context.moveTo(0, y); context.lineTo(width, y); context.stroke();
+      }
+      context.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || '#2f7161';
+      context.lineWidth = 2 * ratio; context.lineJoin = 'round'; context.lineCap = 'round';
+      const points = tunerState.pitchHistory.filter(point => now - point.time <= 5000);
+      if (points.length < 2) return;
+      context.beginPath();
+      points.forEach((point, index) => {
+        const x = width - (now - point.time) / 5000 * width;
+        const y = height / 2 - Math.max(-40, Math.min(40, point.cents)) / 40 * (height / 2);
+        if (!index) context.moveTo(x, y); else context.lineTo(x, y);
+      });
+      context.stroke();
+    }
+    async function startTunerMic() {
+      if (tunerState.micActive) return;
+      if (!navigator.mediaDevices?.getUserMedia) { tunerState.micError = 'このブラウザーではマイクを利用できません'; renderTunerTool(); return; }
+      tunerState.micError = '';
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+        if (activePage !== 'tuner') { stream.getTracks().forEach(track => track.stop()); return; }
+        const context = new (window.AudioContext || window.webkitAudioContext)();
+        if (context.state === 'suspended') await context.resume();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0;
+        context.createMediaStreamSource(stream).connect(analyser);
+        tunerState.micStream = stream; tunerState.micContext = context; tunerState.analyser = analyser;
+        tunerState.micBuffer = new Float32Array(analyser.fftSize); tunerState.micActive = true; tunerState.pitchHistory = [];
+        renderTunerTool();
+      } catch (error) {
+        tunerState.micError = error?.name === 'NotAllowedError' ? 'マイクの使用が許可されていません' : 'マイクを開始できませんでした';
+        renderTunerTool();
+      }
+    }
+    function stopTunerMic() {
+      tunerState.micActive = false;
+      tunerState.micStream?.getTracks().forEach(track => track.stop());
+      tunerState.micStream = null; tunerState.analyser = null; tunerState.micBuffer = null;
+      if (tunerState.micContext) tunerState.micContext.close().catch(() => {});
+      tunerState.micContext = null; tunerState.pitch = null; tunerState.pitchHistory = [];
+    }
+    function playReferenceTone() {
+      const context = metroAudioContext();
+      if (context.state === 'suspended') context.resume().catch(() => {});
+      if (tunerState.referenceOscillator) {
+        try { tunerState.referenceOscillator.stop(); } catch {}
+        tunerState.referenceOscillator = null;
+        return;
+      }
+      const notes = { A4: 69, 'B♭4': 70, F4: 65, C5: 72 };
+      const frequency = tunerState.a4 * 2 ** ((notes[tunerState.referenceNote] - 69) / 12);
+      const oscillator = context.createOscillator(), gain = context.createGain();
+      oscillator.type = 'sine'; oscillator.frequency.value = frequency;
+      gain.gain.value = 0.12;
+      oscillator.connect(gain); gain.connect(context.destination); oscillator.start();
+      tunerState.referenceOscillator = oscillator;
+      oscillator.onended = () => { if (tunerState.referenceOscillator === oscillator) tunerState.referenceOscillator = null; };
+    }
     function renderActivityHub() {
       content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">ACTIVITIES</div><h1>活動・備品</h1><div class="subheading">練習に必要な資料や、部の備品を確認できます。</div></div></div>
         <div class="stack">
           <button type="button" class="settings-action" data-page="library"><span class="contact-option-icon">♫</span><span class="settings-action-main"><span class="settings-action-title">楽譜・音源</span><br><span class="settings-action-note">共有された楽譜や参考音源を見る</span></span><span aria-hidden="true">→</span></button>
           <button type="button" class="settings-action" data-page="equipment"><span class="contact-option-icon">♩</span><span class="settings-action-main"><span class="settings-action-title">備品貸出</span><br><span class="settings-action-note">備品の空き状況を確認・貸出する</span></span><span aria-hidden="true">→</span></button>
+          <button type="button" class="settings-action" data-page="tuner"><span class="contact-option-icon">⏱</span><span class="settings-action-main"><span class="settings-action-title">チューナー・メトロノーム</span><br><span class="settings-action-note">メトロノームと442Hz基準チューナーを使う</span></span><span aria-hidden="true">→</span></button>
         </div>`;
     }
     function renderSettings() {
@@ -1502,6 +1927,63 @@ function renderAdmin() {
         }
         if (coachmark.stage !== 'theme') return;
       }
+      if (target.dataset.toolView) {
+        const previousView = tunerState.view;
+        tunerState.view = target.dataset.toolView === 'tuner' ? 'tuner' : 'metronome';
+        if (previousView === 'tuner' && tunerState.view !== 'tuner') stopTunerMic();
+        renderTunerTool();
+        if (tunerState.view === 'tuner' && !tunerState.micActive) startTunerMic();
+        return;
+      }
+      if (target.dataset.metroStep) {
+        if (metroHoldHandled) { metroHoldHandled = false; return; }
+        setMetroBpm(tunerState.bpm + Number(target.dataset.metroStep)); return;
+      }
+      if (target.dataset.action === 'metro-start-stop' || target.dataset.action === 'metro-mini-toggle') {
+        tunerState.scheduler ? stopMetronome() : startMetronome();
+        return;
+      }
+      if (target.dataset.action === 'metro-tap') {
+        const now = performance.now();
+        tunerState.tapTimes = [...tunerState.tapTimes.filter(time => now - time < 2200), now].slice(-8);
+        const intervals = tunerState.tapTimes.slice(1).map((time, index) => time - tunerState.tapTimes[index]).filter(interval => interval >= 240 && interval <= 2000).sort((a, b) => a - b);
+        if (intervals.length) {
+          const middle = Math.floor(intervals.length / 2);
+          const median = intervals.length % 2 ? intervals[middle] : (intervals[middle - 1] + intervals[middle]) / 2;
+          setMetroBpm(60000 / median);
+        }
+        return;
+      }
+      if (target.dataset.beats) {
+        tunerState.beats = Number(target.dataset.beats);
+        document.querySelectorAll('[data-beats]').forEach(button => button.classList.toggle('selected', Number(button.dataset.beats) === tunerState.beats));
+        drawMetronomeBeats();
+        return;
+      }
+      if (target.dataset.subdivision) { setSubdivision(target.dataset.subdivision); return; }
+      if (target.dataset.action === 'metro-mini-bpm') { setMetroBpm(tunerState.bpm + 1); return; }
+      if (target.dataset.action === 'tuner-a4-step') {
+        tunerState.a4 = Math.max(435, Math.min(446, tunerState.a4 + Number(target.dataset.step)));
+        try { localStorage.setItem('tutti.tuner.a4', String(tunerState.a4)); } catch {}
+        updateTunerReadouts();
+        return;
+      }
+      if (target.dataset.action === 'tuner-note-style') {
+        tunerState.noteStyle = tunerState.noteStyle === 'letters' ? 'japanese' : 'letters';
+        renderTunerTool();
+        return;
+      }
+      if (target.dataset.action === 'tuner-reference') {
+        playReferenceTone();
+        const button = document.querySelector('[data-action="tuner-reference"]');
+        if (button) { button.classList.toggle('active', Boolean(tunerState.referenceOscillator)); button.innerHTML = `♮ <span>${tunerState.referenceOscillator ? '音叉停止' : '音叉'}</span>`; }
+        return;
+      }
+      if (target.dataset.action === 'tuner-mic-toggle') {
+        if (tunerState.micActive) { stopTunerMic(); renderTunerTool(); }
+        else startTunerMic();
+        return;
+      }
       if (target.dataset.authAction === 'policy-done') {
         if (target.disabled) return;
         privacyPolicyAccepted = true;
@@ -1663,7 +2145,16 @@ function renderAdmin() {
         })().catch(showDatabaseError);
         return;
       }
-      if (target.dataset.page) { activePage=target.dataset.page; render(); return; }
+      if (target.dataset.page) {
+        const previousPage = activePage;
+        activePage = target.dataset.page;
+        if (previousPage === 'tuner' && activePage !== 'tuner') {
+          stopTunerMic();
+          if (tunerState.referenceOscillator) { try { tunerState.referenceOscillator.stop(); } catch {} tunerState.referenceOscillator = null; }
+        }
+        render();
+        return;
+      }
       if (target.dataset.form) { closeModal(); openRequestForm(target.dataset.form, true); return; }
       if (target.dataset.action === 'close-modal') { closeModal(); return; }
       if (target.dataset.kind) { absenceKind=target.dataset.kind; document.querySelectorAll('.kind-option').forEach(item=>item.classList.toggle('selected',item.dataset.kind===absenceKind)); document.getElementById('arrivalField').hidden=absenceKind!=='遅刻'; return; }
@@ -1815,7 +2306,17 @@ function renderAdmin() {
     }
     // ===== 音源プレーヤー：下部バー / シーク / バックグラウンド再生 =====
     function safeHref(url) { return /^https?:\/\//i.test(url || '') ? url : ''; }
-    const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    const SILENT_WAV = (() => {
+      const sampleRate = 8000, frameCount = sampleRate;
+      const bytes = new Uint8Array(44 + frameCount), view = new DataView(bytes.buffer);
+      const write = (offset, value) => [...value].forEach((character, index) => view.setUint8(offset + index, character.charCodeAt(0)));
+      write(0, 'RIFF'); view.setUint32(4, 36 + frameCount, true); write(8, 'WAVE'); write(12, 'fmt ');
+      view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate, true);
+      view.setUint16(32, 1, true); view.setUint16(34, 8, true); write(36, 'data');
+      view.setUint32(40, frameCount, true); bytes.fill(128, 44);
+      return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+    })();
     const playerState = { audio: null, bar: null, songId: null, seeking: false };
     function formatPlayTime(sec) {
       if (!isFinite(sec) || sec < 0) sec = 0;
@@ -1922,7 +2423,12 @@ function renderAdmin() {
     async function playSong(id) {
       const song = data.songs.find(item => item.id === id); if (!song?.audioKey) return;
       const p = ensurePlayer(), audio = p.audio;
-      if (p.songId === id && audio.getAttribute('src')) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); return; }
+      if (p.songId === id && audio.getAttribute('src')) {
+        if (audio.paused) { stopMetronome(); audio.play().catch(() => {}); }
+        else audio.pause();
+        return;
+      }
+      stopMetronome();
       // タップ直後に一度再生を開始して、iOSでも後からの再生が許可されるようにする
       try { audio.src = SILENT_WAV; audio.play().catch(() => {}); } catch (e) {}
       p.songId = id;
@@ -1946,7 +2452,52 @@ function renderAdmin() {
       else closeModal();
     });
     document.addEventListener('keydown', event => { if(event.key==='Escape' && !privacyPolicyModalOpen) closeModal(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !tunerState.scheduler || !tunerState.audioContext) return;
+      const context = tunerState.audioContext;
+      if (context.state === 'suspended') context.resume().catch(() => {});
+      tunerState.backgroundAudio?.play().catch(() => {});
+      if (tunerState.nextTickTime < context.currentTime - 0.05) {
+        const interval = 60 / tunerState.bpm / tunerState.subdivision;
+        tunerState.tickCount += Math.max(0, Math.floor((context.currentTime - tunerState.nextTickTime) / interval));
+        tunerState.nextTickTime = context.currentTime + 0.025;
+        tunerState.beatEvents = [];
+      }
+      ensureToolAnimation();
+    });
+    let metroHoldTimer = null, metroHoldInterval = null, metroHoldHandled = false;
+    document.addEventListener('pointerdown', event => {
+      const button = event.target.closest?.('[data-metro-step]');
+      if (!button) return;
+      metroHoldTimer = setTimeout(() => {
+        metroHoldHandled = true;
+        setMetroBpm(tunerState.bpm + Number(button.dataset.metroStep));
+        metroHoldInterval = setInterval(() => setMetroBpm(tunerState.bpm + Number(button.dataset.metroStep)), 105);
+      }, 360);
+    });
+    const endMetroHold = () => { clearTimeout(metroHoldTimer); clearInterval(metroHoldInterval); metroHoldTimer = null; metroHoldInterval = null; };
+    document.addEventListener('pointerup', endMetroHold);
+    document.addEventListener('pointercancel', () => { endMetroHold(); metroHoldHandled = false; });
+    document.addEventListener('input', event => {
+      if (event.target.id === 'metroRange') setMetroBpm(event.target.value);
+      if (event.target.id === 'metroVolume') tunerState.volume = Number(event.target.value) / 100;
+    });
     document.addEventListener('change', event => {
+      if (event.target.dataset.action === 'metro-flash') { tunerState.flash = event.target.checked; return; }
+      if (event.target.dataset.action === 'metro-vibrate') { tunerState.vibrate = event.target.checked; return; }
+      if (event.target.matches?.('[data-tuner-transposition]')) { tunerState.transposition = event.target.value; updateTunerReadouts(); return; }
+      if (event.target.matches?.('[data-tuner-reference-note]')) {
+        tunerState.referenceNote = event.target.value;
+        if (tunerState.referenceOscillator) {
+          const oscillator = tunerState.referenceOscillator;
+          tunerState.referenceOscillator = null;
+          oscillator.onended = null;
+          try { oscillator.stop(); } catch {}
+          playReferenceTone();
+          document.querySelector('[data-action="tuner-reference"]')?.classList.add('active');
+        }
+        return;
+      }
       if (event.target.name === 'onboardingMode') {
         const joining = event.target.value === 'join';
         const createFields = document.getElementById('onboardingCreateFields');
@@ -2730,6 +3281,9 @@ function renderAdmin() {
       });
     }
     function exitDemo({ toSignup = false } = {}) {
+      stopTunerMic();
+      stopMetronome();
+      if (tunerState.referenceOscillator) { try { tunerState.referenceOscillator.stop(); } catch {} tunerState.referenceOscillator = null; }
       demoActive = false;
       supabaseClient = realSupabaseClient;
       realtimeChannel = null;
@@ -2747,8 +3301,15 @@ function renderAdmin() {
       document.getElementById('authGate').scrollTop = 0;
       realSupabaseClient.auth.getSession().then(({ data: sessionData }) => { if (sessionData?.session && !demoActive) applySession(sessionData.session); }).catch(() => {});
     }
-    realSupabaseClient.auth.onAuthStateChange((_event, session) => {
-      window.setTimeout(() => { if (!demoActive) applySession(session); }, 0);
+    realSupabaseClient.auth.onAuthStateChange((event, session) => {
+      window.setTimeout(() => {
+        if (demoActive) return;
+        if (event === 'TOKEN_REFRESHED' && session?.user?.id === currentSession?.user?.id && (currentProfile || onboardingRequired)) {
+          currentSession = session;
+          return;
+        }
+        applySession(session);
+      }, 0);
     });
     realSupabaseClient.auth.getSession().then(({ data: sessionData, error }) => {
       if (demoActive) return;
