@@ -112,10 +112,23 @@
   <script>
     if ('serviceWorker' in navigator) {
       const hadController = Boolean(navigator.serviceWorker.controller);
-      let reloadingForWorkerUpdate = false;
+      const reloadVersionKey = 'tutti.workerReloadVersion';
+      let reloadRequested = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!hadController || reloadingForWorkerUpdate) return;
-        reloadingForWorkerUpdate = true;
+        const controller = navigator.serviceWorker.controller;
+        if (!hadController || !controller || reloadRequested) return;
+        controller.postMessage({ type: 'TUTTI_GET_WORKER_VERSION' });
+      });
+      navigator.serviceWorker.addEventListener('message', event => {
+        const version = event.data?.type === 'TUTTI_WORKER_VERSION' ? event.data.version : '';
+        if (!hadController || !version || reloadRequested) return;
+        try {
+          if (sessionStorage.getItem(reloadVersionKey) === version) return;
+          sessionStorage.setItem(reloadVersionKey, version);
+        } catch {
+          return;
+        }
+        reloadRequested = true;
         window.location.reload();
       });
     }

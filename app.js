@@ -47,13 +47,14 @@
         { id: 'song-5', title: '銀河鉄道999', byline: 'タケカワ ユキヒデ / 樽屋 雅徳 編曲', sortKey: 'Galaxy Express 999', drive: 'https://drive.google.com/', youtube: 'https://www.youtube.com/results?search_query=Galaxy+Express+999+wind+orchestra' }
       ]
     };
-    const emptyWorkspace = () => ({ isAdmin: false, isOwner: false, plan: 'free', schoolId: null, schoolName: '', clubName: '', inviteCode: '', userName: '', userId: null, groups: [], theme: { page: '#f3f5ef', ink: '#19332f', font: 'DM Sans' }, events: [], notices: [], absences: [], equipmentItems: [], equipmentLoans: [], lost: null, requests: [], members: [], songs: [] });
+    const emptyWorkspace = () => ({ isAdmin: false, isOwner: false, plan: 'free', schoolId: null, schoolName: '', clubName: '', inviteCode: '', userName: '', userId: null, groups: [], theme: { page: '#f3f5ef', ink: '#19332f', font: 'DM Sans' }, events: [], notices: [], absences: [], equipmentItems: [], equipmentLoans: [], lost: { title: '落とし物の報告はありません', body: '', image: '', date: dayKey(new Date()) }, requests: [], members: [], songs: [] });
     let data = emptyWorkspace();
     let currentSession = null;
     let currentProfile = null;
     let realtimeChannel = null;
     let loadSequence = 0;
     let sessionLoadUserId = null;
+    let sessionLoadPromise = null;
     const welcomeEmailAttempts = new Set();
     let authMessage = '';
     let authMode = 'signin';
@@ -162,9 +163,46 @@
     const cachedWorkspaceKey = userId => `tutti.cachedWorkspace.${userId}`;
     function readCachedWorkspace(userId) {
       try {
-        const cached = JSON.parse(localStorage.getItem(cachedWorkspaceKey(userId)) || 'null');
-        return cached?.userId === userId && cached.schoolId ? cached : null;
-      } catch { return null; }
+        const serialized = localStorage.getItem(cachedWorkspaceKey(userId));
+        if (!serialized) return null;
+        const cached = JSON.parse(serialized);
+        if (!cached || cached.userId !== userId || typeof cached.schoolId !== 'string' || !cached.schoolId) throw new Error('Invalid cached workspace');
+        const defaultTheme = emptyWorkspace().theme;
+        const theme = cached.theme && typeof cached.theme === 'object' && !Array.isArray(cached.theme) ? cached.theme : defaultTheme;
+        return {
+          schoolId: cached.schoolId,
+          schoolName: typeof cached.schoolName === 'string' ? cached.schoolName : '',
+          clubName: typeof cached.clubName === 'string' ? cached.clubName : '',
+          userName: typeof cached.userName === 'string' ? cached.userName : '',
+          userId,
+          isAdmin: cached.isAdmin === true,
+          isOwner: cached.isOwner === true,
+          theme: {
+            page: typeof theme.page === 'string' ? theme.page : defaultTheme.page,
+            ink: typeof theme.ink === 'string' ? theme.ink : defaultTheme.ink,
+            font: typeof theme.font === 'string' ? theme.font : defaultTheme.font
+          },
+          inviteCode: typeof cached.inviteCode === 'string' ? cached.inviteCode : ''
+        };
+      } catch {
+        try { localStorage.removeItem(cachedWorkspaceKey(userId)); } catch {}
+        return null;
+      }
+    }
+    function ensureWorkspaceData() {
+      const defaults = emptyWorkspace();
+      if (!data || typeof data !== 'object' || Array.isArray(data)) data = defaults;
+      else data = { ...defaults, ...data };
+      for (const key of ['groups', 'events', 'notices', 'absences', 'equipmentItems', 'equipmentLoans', 'requests', 'members', 'songs']) {
+        if (!Array.isArray(data[key])) data[key] = [];
+      }
+      if (!data.theme || typeof data.theme !== 'object' || Array.isArray(data.theme)) data.theme = defaults.theme;
+      else data.theme = { ...defaults.theme, ...data.theme };
+      if (!data.lost || typeof data.lost !== 'object' || Array.isArray(data.lost)) data.lost = defaults.lost;
+      else data.lost = { ...defaults.lost, ...data.lost };
+      for (const key of ['title', 'body', 'image', 'date']) {
+        if (typeof data.lost[key] !== 'string') data.lost[key] = defaults.lost[key];
+      }
     }
     function saveCachedWorkspace() {
       if (demoActive || !currentSession?.user?.id || !data.schoolId) return;
@@ -529,7 +567,18 @@
       const sameUser = Boolean(userId && previousUserId === userId);
       if (sameUser) {
         currentSession = session;
-        if (currentProfile || onboardingRequired || sessionLoadUserId === userId) return;
+        if (sessionLoadUserId === userId && sessionLoadPromise) return sessionLoadPromise;
+        sessionLoadUserId = userId;
+        const refreshPromise = loadWorkspace(session.user).catch(handleWorkspaceError);
+        sessionLoadPromise = refreshPromise;
+        try { await refreshPromise; }
+        finally {
+          if (sessionLoadPromise === refreshPromise) {
+            sessionLoadPromise = null;
+            sessionLoadUserId = null;
+          }
+        }
+        return;
       }
       currentSession = session;
       if (session?.user) {
@@ -548,6 +597,7 @@
         currentProfile = null;
         loadSequence++;
         sessionLoadUserId = null;
+        sessionLoadPromise = null;
         data = emptyWorkspace();
         migrationShown.clear();
         authMode = 'signin';
@@ -576,16 +626,23 @@
         } else {
           authMessage = '所属団体のデータを読み込んでいます。';
         }
+        ensureWorkspaceData();
         render();
       }
       sessionLoadUserId = userId;
-      try {
+      const initialLoadPromise = (async () => {
         const claimed = await claimSchoolTransfer();
         try { await loadWorkspace(session.user); } catch (error) { handleWorkspaceError(error); }
         if (claimed && claimed.status === 'claimed') showToast('部活専用アカウントへの移行が完了しました');
         maybeShowMigrationNotice();
-      } finally {
-        if (sessionLoadUserId === userId) sessionLoadUserId = null;
+      })();
+      sessionLoadPromise = initialLoadPromise;
+      try { await initialLoadPromise; }
+      finally {
+        if (sessionLoadPromise === initialLoadPromise) {
+          sessionLoadPromise = null;
+          sessionLoadUserId = null;
+        }
       }
     }
     const setActiveNav = page => {
@@ -620,6 +677,7 @@
       box.innerHTML = /* stats-v3 */ row('Tutti全体へのアクセス', map.total, map.total_7d, '回') + row('デモ画面へのアクセス', map.demo, map.demo_7d, '回') + row('登録されている団体数', map.schools_total, map.schools_7d, '団体') + row('登録されている部員数', map.members_total, map.members_7d, '人');
     }
     function render() {
+      ensureWorkspaceData();
       setTheme();
       if (!currentSession?.user || !currentProfile) {
         renderAuthGate();
@@ -644,6 +702,7 @@
       if (activePage === 'admin') data.isAdmin ? renderAdmin() : (activePage = 'home', render());
     }
     function renderHome() {
+      ensureWorkspaceData();
       const todayKey = dayKey(new Date());
       const todayEvents = data.events.filter(event => event.date === todayKey);
       const todayAbsences = data.absences.filter(item => item.date === todayKey);
@@ -1460,7 +1519,7 @@ function renderAdmin() {
     function renderSettings() {
       const currentMember = data.members.find(member => member.id === data.userId);
       const pendingCount = data.requests.filter(item => item.kind !== 'absence' && item.status === '確認待ち').length;
-      content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">ACCOUNT</div><h1>設定・管理</h1><div class="subheading">${escapeHtml(data.schoolName)} · ${escapeHtml(data.clubName)}</div></div></div>
+      content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">ACCOUNT</div><h1>管理</h1><div class="subheading">${escapeHtml(data.schoolName)} · ${escapeHtml(data.clubName)}</div></div></div>
         <div class="stack">
           <section class="panel"><div class="panel-head"><div><div class="panel-title">マイページ</div><div class="panel-note">プロフィール情報</div></div><button type="button" class="secondary-button" data-action="edit-own-profile">編集</button></div><div class="panel-body"><div class="person-row"><div class="user-avatar">${escapeHtml(initials(data.userName || '♪'))}</div><div class="person-info"><div class="person-name">${escapeHtml(data.userName)}${data.isAdmin ? ' · 部活管理者' : ''}</div><div class="person-detail">${escapeHtml(currentMember?.part || 'パート未設定')} · ${currentMember?.grade ? `${currentMember.grade}年生` : '学年未設定'}</div></div></div></div></section>
           ${data.isAdmin ? `<button type="button" class="settings-action" data-action="open-admin"><span class="contact-option-icon">⚙</span><span class="settings-action-main"><span class="settings-action-title">管理者画面</span><br><span class="settings-action-note">部員・連絡・団体の管理</span></span>${pendingCount ? `<span class="nav-badge">${pendingCount}</span>` : ''}<span aria-hidden="true">→</span></button>` : ''}

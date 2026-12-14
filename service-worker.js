@@ -1,4 +1,4 @@
-const CACHE_NAME = "tutti-shell-v3";
+const CACHE_NAME = "tutti-shell-v4";
 const SHELL_URLS = [
   "/",
   "/index.html",
@@ -26,6 +26,11 @@ self.addEventListener("activate", (event) => {
         .map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "TUTTI_GET_WORKER_VERSION") return;
+  event.source?.postMessage({ type: "TUTTI_WORKER_VERSION", version: CACHE_NAME });
 });
 
 self.addEventListener("fetch", (event) => {
