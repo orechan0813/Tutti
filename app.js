@@ -66,7 +66,7 @@
     let onboardingProfile = null;
     let activePage = 'home';
     const tunerState = {
-      view: 'metronome', bpm: 120, beats: 4, subdivision: 1, volume: 0.55,
+      view: 'metronome', bpm: 120, beats: 4, subdivision: 1, volume: 0.7, accentPattern: 0,
       flash: false, vibrate: false, a4: (() => { try { const value = Number(localStorage.getItem('tutti.tuner.a4')); return value >= 435 && value <= 446 ? value : 442; } catch { return 442; } })(),
       transposition: 'C', noteStyle: 'letters', tapTimes: [], audioContext: null, scheduler: null,
       nextTickTime: 0, tickCount: 0, beatEvents: [], currentBeat: { time: 0, index: 0 },
@@ -679,6 +679,7 @@
     function render() {
       ensureWorkspaceData();
       setTheme();
+      content.classList.toggle('tool-content', activePage === 'tuner');
       if (!currentSession?.user || !currentProfile) {
         renderAuthGate();
         updateA2hsBanner();
@@ -1169,8 +1170,6 @@ function renderAdmin() {
       document.querySelectorAll('[data-metro-mark]').forEach(node => { node.textContent = tempoMark(tunerState.bpm); });
       const range = document.getElementById('metroRange');
       if (range) range.value = String(tunerState.bpm);
-      const volume = document.getElementById('metroVolume');
-      if (volume) volume.value = String(Math.round(tunerState.volume * 100));
       document.querySelectorAll('[data-action="metro-start-stop"], [data-action="metro-mini-toggle"]').forEach(button => {
         const label = tunerState.scheduler ? 'メトロノームを停止' : 'メトロノームを再生';
         button.textContent = tunerState.scheduler ? '■' : '▶';
@@ -1189,13 +1188,35 @@ function renderAdmin() {
       if (!tunerState.audioContext) tunerState.audioContext = new (window.AudioContext || window.webkitAudioContext)();
       return tunerState.audioContext;
     }
-    function scheduleMetroClick(context, time, accent, subdivision) {
+    const metroAccentPatterns = {
+      5: [
+        { label: '5/4', middle: [] },
+        { label: '3+2/4', middle: [3] },
+        { label: '2+3/4', middle: [2] }
+      ],
+      6: [
+        { label: '6/4', middle: [] },
+        { label: '3+3/4', middle: [3] },
+        { label: '2+2+2/4', middle: [2, 4] }
+      ]
+    };
+    function currentMetroAccentPattern() {
+      const patterns = metroAccentPatterns[tunerState.beats];
+      return patterns?.[tunerState.accentPattern] || { label: `${tunerState.beats}/4`, middle: [] };
+    }
+    function metroAccentForBeat(beat) {
+      if (beat === 0) return 'strong';
+      return currentMetroAccentPattern().middle.includes(beat) ? 'middle' : 'normal';
+    }
+    function scheduleMetroClick(context, time, accent) {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
+      const frequency = accent === 'strong' ? 1560 : accent === 'middle' ? 1320 : accent === 'subdivision' ? 740 : 1040;
+      const volume = accent === 'strong' ? 0.19 : accent === 'middle' ? 0.16 : accent === 'subdivision' ? 0.075 : 0.12;
       oscillator.type = 'sine';
-      oscillator.frequency.setValueAtTime(accent ? 1560 : subdivision ? 760 : 1120, time);
+      oscillator.frequency.setValueAtTime(frequency, time);
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.008, tunerState.volume * (accent ? 0.19 : subdivision ? 0.085 : 0.14)), time + 0.003);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.008, tunerState.volume * volume), time + 0.003);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
       oscillator.connect(gain); gain.connect(context.destination);
       oscillator.start(time); oscillator.stop(time + 0.06);
@@ -1249,7 +1270,7 @@ function renderAdmin() {
         tunerState.currentBeat = { time: now, index: 0 };
         tunerState.beatEvents = [];
         tunerState.nextTickTime = now + 60 / tunerState.bpm / tunerState.subdivision;
-        scheduleMetroClick(context, now, true, false);
+        scheduleMetroClick(context, now, 'strong');
         tunerState.scheduler = window.setInterval(() => {
           if (context.state === 'suspended') context.resume().catch(() => {});
           const horizon = context.currentTime + 0.12;
@@ -1258,8 +1279,8 @@ function renderAdmin() {
             const step = tunerState.tickCount;
             const beat = Math.floor(step / tunerState.subdivision) % tunerState.beats;
             const subdivision = step % tunerState.subdivision;
-            const accent = beat === 0 && subdivision === 0;
-            scheduleMetroClick(context, tunerState.nextTickTime, accent, subdivision > 0);
+            const accent = subdivision > 0 ? 'subdivision' : metroAccentForBeat(beat);
+            scheduleMetroClick(context, tunerState.nextTickTime, accent);
             if (subdivision === 0) tunerState.beatEvents.push({ time: tunerState.nextTickTime, index: beat });
             tunerState.nextTickTime += 60 / tunerState.bpm / tunerState.subdivision;
             tunerState.tickCount++;
@@ -1296,7 +1317,15 @@ function renderAdmin() {
       if (container.childElementCount !== tunerState.beats) {
         container.innerHTML = Array.from({ length: tunerState.beats }, (_, index) => `<span class="metro-beat" data-beat-index="${index}" aria-label="${index + 1}拍目"></span>`).join('');
       }
-      container.querySelectorAll('.metro-beat').forEach((dot, index) => dot.classList.toggle('current', tunerState.scheduler && index === tunerState.currentBeat.index));
+      const middleBeats = currentMetroAccentPattern().middle;
+      const badge = document.getElementById('metroPatternBadge');
+      if (badge) badge.textContent = currentMetroAccentPattern().label;
+      container.querySelectorAll('.metro-beat').forEach((dot, index) => {
+        const isMiddleAccent = middleBeats.includes(index);
+        dot.classList.toggle('middle-accent', isMiddleAccent);
+        dot.classList.toggle('current', tunerState.scheduler && index === tunerState.currentBeat.index);
+        dot.setAttribute('aria-label', `${index + 1}拍目${isMiddleAccent ? '・中アクセント' : index === 0 ? '・強アクセント' : ''}`);
+      });
     }
     function updateMetroBeatGauge(now) {
       const container = document.getElementById('metroBeats');
@@ -1332,7 +1361,7 @@ function renderAdmin() {
           <section class="tuner-tool-panel metronome-panel"><div class="metro-tempo"><div class="metro-tempo-controls"><button type="button" class="metro-adjust" data-metro-step="-1" aria-label="BPMを下げる">−</button><div class="metro-readout"><div><span class="metro-bpm" data-metro-bpm>${tunerState.bpm}</span><span class="metro-unit">BPM</span></div><div class="metro-mark" data-metro-mark>${tempoMark(tunerState.bpm)}</div></div><button type="button" class="metro-adjust" data-metro-step="1" aria-label="BPMを上げる">＋</button></div><input id="metroRange" class="metro-range" type="range" min="30" max="250" value="${tunerState.bpm}" aria-label="テンポ BPM"></div>
           <div class="metro-config"><div class="metro-beat-tap"><button type="button" class="secondary-button metro-tap" data-action="metro-tap">⌁ <span>タップテンポ</span></button><div class="beat-select" aria-label="拍子">${[1,2,3,4,5,6].map(count => `<button type="button" class="beat-select-button ${tunerState.beats === count ? 'selected' : ''}" data-beats="${count}" aria-label="${count}拍子">${count}</button>`).join('')}</div></div><div class="metro-subdivision"><span class="metro-caption">音符の細かさ</span><div class="subdivision-select">${[[1,'♩','4分音符'],[2,'♫','8分音符'],[3,'♬','3連符'],[4,'▦','16分音符']].map(([count,icon,label]) => `<button type="button" class="subdivision-button ${tunerState.subdivision === count ? 'selected' : ''}" data-subdivision="${count}" aria-label="${label}"><span>${icon}</span><small>${label}</small></button>`).join('')}</div></div></div>
           <div class="metro-play-area"><button type="button" class="metro-play" data-action="metro-start-stop" aria-label="${tunerState.scheduler ? 'メトロノームを停止' : 'メトロノームを再生'}"><span class="metro-play-symbol">${tunerState.scheduler ? '■' : '▶'}</span><span>${tunerState.scheduler ? '停止' : 'スタート'}</span></button><div class="metro-play-options"><label class="metro-option"><input type="checkbox" data-action="metro-flash" ${tunerState.flash ? 'checked' : ''}><span>画面フラッシュ</span></label><label class="metro-option"><input type="checkbox" data-action="metro-vibrate" ${tunerState.vibrate ? 'checked' : ''}><span>バイブレーション</span></label></div></div>
-          <div class="metro-gauge-wrap"><div class="metro-gauge-label">拍の流れ</div><div class="metro-beats" id="metroBeats"></div></div><label class="metro-volume"><span>音量</span><input id="metroVolume" type="range" min="0" max="100" value="${Math.round(tunerState.volume * 100)}" aria-label="メトロノーム音量"><span class="volume-mark">♪</span></label></section></div>`;
+          <div class="metro-gauge-wrap"><div class="metro-gauge-heading"><span class="metro-gauge-label">拍の流れ</span><span class="metro-pattern-badge" id="metroPatternBadge">${currentMetroAccentPattern().label}</span></div><div class="metro-beats" id="metroBeats"></div></div></section></div>`;
         drawMetronomeBeats();
         syncMetroReadouts();
         if (tunerState.scheduler) ensureToolAnimation();
@@ -2014,7 +2043,11 @@ function renderAdmin() {
         return;
       }
       if (target.dataset.beats) {
-        tunerState.beats = Number(target.dataset.beats);
+        const beats = Number(target.dataset.beats);
+        tunerState.accentPattern = beats === tunerState.beats && metroAccentPatterns[beats]
+          ? (tunerState.accentPattern + 1) % metroAccentPatterns[beats].length
+          : 0;
+        tunerState.beats = beats;
         document.querySelectorAll('[data-beats]').forEach(button => button.classList.toggle('selected', Number(button.dataset.beats) === tunerState.beats));
         drawMetronomeBeats();
         return;
@@ -2539,7 +2572,6 @@ function renderAdmin() {
     document.addEventListener('pointercancel', () => { endMetroHold(); metroHoldHandled = false; });
     document.addEventListener('input', event => {
       if (event.target.id === 'metroRange') setMetroBpm(event.target.value);
-      if (event.target.id === 'metroVolume') tunerState.volume = Number(event.target.value) / 100;
     });
     document.addEventListener('change', event => {
       if (event.target.dataset.action === 'metro-flash') { tunerState.flash = event.target.checked; return; }
