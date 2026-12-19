@@ -103,7 +103,7 @@ Deno.serve(async (request) => {
       }, isOwnershipConflict ? 409 : 500);
     }
 
-    const storageBuckets = ["report-photos", "song-audio"];
+    const storageBuckets = ["report-photos", "song-audio", "announcement-files"];
     const storagePaths = new Map<string, string[]>();
     for (const bucket of storageBuckets) {
       const files: string[] = [];

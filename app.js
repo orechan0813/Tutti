@@ -780,7 +780,7 @@
         <div class="grid home-grid">
           <div class="stack">
             <section class="panel"><div class="panel-head"><div><div class="panel-title">本日の練習</div><div class="panel-note">みんなで合わせる時間</div></div><button class="quiet-button" data-page="calendar">カレンダー →</button></div><div class="panel-body">${todayEvents.length ? todayEvents.map(event => practiceCardMarkup(event)).join('') : '<div class="empty-state">今日は練習予定がありません。</div>'}</div></section>
-            <section class="panel"><div class="panel-head"><div><div class="panel-title">全体連絡</div><div class="panel-note">部員みんなへのお知らせ</div></div><span class="panel-note">${data.notices.length}件</span></div><div class="panel-body">${data.notices.length ? data.notices.slice(0,3).map(item => `<div class="announcement${item.recipientIds.length ? ' is-private' : ''}"><div class="announcement-mark">${escapeHtml(item.mark || '♪')}</div><div><div class="announcement-head"><div class="announcement-title">${escapeHtml(item.title)}</div>${data.isAdmin ? noticeMenu(item) : ''}</div>${privateBadge(item)}<div class="announcement-copy">${escapeHtml(item.body)}</div><div class="announcement-date">${escapeHtml(dateLabel(item.date))}</div></div></div>`).join('') : '<div class="empty-state">新しい連絡はありません。</div>'}</div></section>
+            <section class="panel"><div class="panel-head"><div><div class="panel-title">全体連絡</div><div class="panel-note">部員みんなへのお知らせ</div></div><span class="panel-note">${data.notices.length}件</span></div><div class="panel-body">${data.notices.length ? data.notices.slice(0,3).map(item => `<div class="announcement${item.recipientIds.length ? ' is-private' : ''}"><div class="announcement-mark">${escapeHtml(item.mark || '♪')}</div><div><div class="announcement-head"><div class="announcement-title">${escapeHtml(item.title)}</div>${data.isAdmin ? noticeMenu(item) : ''}</div>${privateBadge(item)}<div class="announcement-copy">${announcementBodyMarkup(item.body)}</div><div class="announcement-date">${escapeHtml(dateLabel(item.date))}</div></div></div>`).join('') : '<div class="empty-state">新しい連絡はありません。</div>'}</div></section>
             <section class="panel"><div class="panel-head"><div><div class="panel-title">今日の欠席・遅刻</div><div class="panel-note">事前に届いた連絡</div></div><button class="quiet-button" data-page="calendar">履歴を見る →</button></div><div class="panel-body">${todayAbsences.length ? `<div class="person-list">${todayAbsences.map(item => `<div class="person-row"><div class="mini-avatar">${escapeHtml(initials(item.name))}</div><div class="person-info"><div class="person-name">${escapeHtml(item.name)}</div><div class="person-detail">${escapeHtml(item.detail)}</div></div><span class="person-tag">連絡済み</span></div>`).join('')}</div>` : '<div class="empty-state">欠席・遅刻の連絡はありません。</div>'}</div></section>
           </div>
           <div class="stack">
@@ -973,22 +973,39 @@ function renderAdmin() {
       const toast = document.getElementById('toast'); toast.textContent = message; toast.classList.add('show');
       clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
     }
+    function announcementBodyMarkup(body) {
+      return escapeHtml(body).replace(/https?:\/\/[^\s<]+/g, url => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
+    }
     function showAnnouncementSubmissionError(error, stage) {
       console.error('Announcement submission failed', error);
       const message = String(error?.message || '');
-      if (navigator.onLine === false || /failed to fetch|networkerror|load failed|fetch failed/i.test(message)) {
-        showToast('通信が不安定です。電波の良いところで再度お試しください。');
-        return;
-      }
       const status = Number(error?.status || error?.statusCode);
+      const code = String(error?.code || error?.statusCode || '').toLowerCase();
+      const detail = `${code} ${message}`.toLowerCase();
       if (stage === 'upload') {
-        if (status === 413 || /payload too large|file size|maximum.*size/i.test(message)) {
+        if (code.includes('nosuchbucket') || /bucket not found/.test(detail)) {
+          showToast('添付ファイル用ストレージが未設定です。管理者にSupabaseの設定を確認してください。');
+        } else if (status === 401 || status === 403 || /row-level security|permission denied|access denied|unauthorized/.test(detail)) {
+          showToast('ファイルのアップロード権限がありません。ログイン状態とStorageのRLSポリシーをご確認ください。');
+        } else if (status === 413 || /payload too large|entitytoolarge|file size|maximum.*size/.test(detail)) {
           showToast('ファイルのサイズが上限を超えています。サイズを小さくして再度お試しください。');
-        } else if (status === 415 || /mime|content.?type|unsupported.*type/i.test(message)) {
+        } else if (status === 415 || /invalidmimetype|mime|content.?type|unsupported.*type/.test(detail)) {
           showToast('このファイル形式には対応していません。PDFまたは画像を添付してください。');
+        } else if (Number.isFinite(status) && status >= 400 && status < 500) {
+          showToast(`Supabase Storageにアップロードを拒否されました（HTTP ${status}）。バケット設定をご確認ください。`);
+        } else if (Number.isFinite(status) && status >= 500) {
+          showToast('Supabase Storageで一時的なエラーが発生しました。時間をおいて再度お試しください。');
+        } else if (navigator.onLine === false) {
+          showToast('インターネットに接続されていません。接続を確認して再度お試しください。');
+        } else if (/failed to fetch|networkerror|load failed|fetch failed/.test(detail) || error?.name === 'StorageUnknownError') {
+          showToast('Supabase Storageに接続できません。通信状態またはSupabaseのCORS設定をご確認ください。');
         } else {
           showToast('ファイルのアップロードに失敗しました。再度お試しください。');
         }
+        return;
+      }
+      if (navigator.onLine === false || /failed to fetch|networkerror|load failed|fetch failed/i.test(message)) {
+        showToast('通信が不安定です。電波の良いところで再度お試しください。');
         return;
       }
       showToast('連絡を送信できませんでした。入力内容をご確認のうえ、再度お試しください。');
@@ -3195,6 +3212,10 @@ function renderAdmin() {
 
             if (file) {
               stage = 'upload';
+              if (file.size > 50 * 1024 * 1024) {
+                showToast('添付ファイルは50MB以下にしてください。');
+                return;
+              }
               const fileExt = file.name.match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase() || '';
               const fileName = `${crypto.randomUUID()}${fileExt ? `.${fileExt}` : ''}`;
               const path = `${data.schoolId}/${fileName}`;
@@ -3208,16 +3229,29 @@ function renderAdmin() {
                 avif: 'image/avif',
                 heic: 'image/heic',
                 heif: 'image/heif',
-                svg: 'image/svg+xml'
+                bmp: 'image/bmp',
+                tif: 'image/tiff',
+                tiff: 'image/tiff'
               };
-              const upload = await supabaseClient.storage.from('song-audio').upload(path, file, {
-                contentType: contentTypeByExtension[fileExt] || file.type || 'application/octet-stream',
+              const contentType = contentTypeByExtension[fileExt] || file.type || 'application/octet-stream';
+              const allowedContentTypes = new Set([
+                'application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+                'image/avif', 'image/heic', 'image/heif', 'image/bmp', 'image/tiff'
+              ]);
+              if (!allowedContentTypes.has(contentType)) {
+                showToast('PDFまたは対応している画像ファイルを添付してください。');
+                return;
+              }
+              const storage = supabaseClient.storage.from('announcement-files');
+              const upload = await storage.upload(path, file, {
+                contentType,
                 upsert: false
               });
               if (upload.error) throw upload.error;
 
-              const { data: publicUrlData } = supabaseClient.storage.from('song-audio').getPublicUrl(path);
-              bodyText += `\n\n📎 添付ファイル（${file.name}）:\n${publicUrlData.publicUrl}`;
+              const { data: signedUrlData, error: signedUrlError } = await storage.createSignedUrl(path, 60 * 60 * 24 * 7, { download: file.name });
+              if (signedUrlError) throw signedUrlError;
+              bodyText += `\n\n📎 添付ファイル（${file.name}）:\n${signedUrlData.signedUrl}`;
               stage = 'send';
             }
 
