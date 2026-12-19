@@ -89,6 +89,67 @@
     };
     function freshScheduleDraft() { return { start: '16:00', end: null, items: [], picker: null }; }
     const scheduleDrafts = { create: freshScheduleDraft(), edit: freshScheduleDraft() };
+    const EVENT_DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+    const freshNewEventDraft = () => {
+      const date = shiftDay(1);
+      return { defaultDate: date, date, title: '', place: '', detail: '' };
+    };
+    const eventDraftStorage = {
+      key(groupId) { return `tutti_event_draft_new_${groupId}`; },
+      load(key) {
+        try {
+          const serialized = localStorage.getItem(key);
+          if (!serialized) return null;
+          let draft;
+          try { draft = JSON.parse(serialized); }
+          catch {
+            localStorage.removeItem(key);
+            return null;
+          }
+          const validTime = value => value === null || (typeof value === 'string'
+            && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value));
+          const validDate = value => {
+            if (value === '') return true;
+            if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+            const date = new Date(`${value}T00:00:00Z`);
+            return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+          };
+          const valid = draft && typeof draft === 'object'
+            && Number.isFinite(draft.updatedAt) && draft.updatedAt <= Date.now()
+            && Date.now() - draft.updatedAt <= EVENT_DRAFT_TTL_MS
+            && typeof draft.defaultDate === 'string' && validDate(draft.defaultDate) && draft.defaultDate !== ''
+            && validDate(draft.date)
+            && ['title', 'place', 'detail'].every(key => typeof draft[key] === 'string')
+            && draft.schedule && typeof draft.schedule === 'object'
+            && validTime(draft.schedule.start) && validTime(draft.schedule.end)
+            && Array.isArray(draft.schedule.items) && draft.schedule.items.length <= 30
+            && draft.schedule.items.every(item => item && typeof item.title === 'string'
+              && validTime(item.start) && validTime(item.end));
+          if (!valid) {
+            localStorage.removeItem(key);
+            return null;
+          }
+          return draft;
+        } catch (error) {
+          console.warn('Could not read event draft', error);
+          return null;
+        }
+      },
+      save(key, draft) {
+        try { localStorage.setItem(key, JSON.stringify({ ...draft, updatedAt: Date.now() })); }
+        catch (error) { console.warn('Could not save event draft', error); }
+      },
+      remove(key) {
+        try { localStorage.removeItem(key); }
+        catch (error) { console.warn('Could not remove event draft', error); }
+      }
+    };
+    let newEventDraft = freshNewEventDraft();
+    let newEventDraftReady = false;
+    let newEventDraftRestored = false;
+    let activeNewEventDraftKey = '';
+    let newEventDraftSaveTimer = null;
+    let pendingNewEventDraftSave = null;
     let expandedEventId = null;
     const clockValue = key => `${String(clocks[key].hour).padStart(2, '0')}:${String(clocks[key].minute).padStart(2, '0')}`;
     let toastTimer;
@@ -796,7 +857,7 @@
       }).join('');
     }
 function renderAdmin() {
-  syncScheduleDraft('create');
+      ensureNewEventDraftLoaded();
       // 欠席連絡を除外した、確認待ちの件数を計算
       const activeRequests = data.requests.filter(item => item.kind !== 'absence');
       const pendingCount = activeRequests.filter(item => item.status === '確認待ち').length;
@@ -874,7 +935,7 @@ function renderAdmin() {
           <section class="panel" id="themeColorSection"><div class="panel-head"><div><div class="panel-title">団体の配色・書体</div><div class="panel-note">背景色・文字色・書体を設定します</div></div></div><div class="panel-body"><div class="theme-preview" id="themePreview"><strong>青葉高校 吹奏楽部</strong><span>この団体のテーマプレビュー</span></div><div class="theme-controls"><label class="color-field">背景色 <input type="color" id="themePage" value="${escapeHtml(data.theme.page)}"></label><label class="color-field">文字色 <input type="color" id="themeInk" value="${escapeHtml(data.theme.ink)}"></label></div><div class="theme-help">色選択画面で色相・彩度・明度を調整できます。</div><div class="field" style="margin-top:12px"><label for="themeFont">書体</label><select id="themeFont"><option ${data.theme.font==='DM Sans'?'selected':''}>DM Sans</option><option ${data.theme.font==='Noto Sans JP'?'selected':''}>Noto Sans JP</option></select></div><div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="primary-button" data-action="save-theme">テーマを保存</button></div></div></section>
         </div><div class="stack">
           ${renderHistoryLauncher()}
-          <section class="panel"><div class="panel-head"><div><div class="panel-title">練習予定を作成</div><div class="panel-note">カレンダーとホームに表示</div></div></div><div class="panel-body"><form id="eventForm" class="field-grid"><div class="field full"><label for="eventDate">日付</label><input id="eventDate" type="date" required value="${shiftDay(1)}"></div><div class="field full"><label>活動時間（任意）</label><div id="schedTimes-create"></div></div><div class="field full"><label for="eventTitle">練習内容</label><input id="eventTitle" required placeholder="例：合奏練習"></div><div class="field full"><label for="eventPlace">場所</label><input id="eventPlace" required placeholder="例：音楽室"></div><div class="field full"><label for="eventDetail">詳細</label><input id="eventDetail" placeholder="練習内容など"></div><div class="field full"><label>タイムテーブル（任意）</label><div id="schedMenus-create"></div><div class="panel-note" style="margin-top:6px">メニューを追加しなければ、これまでどおり活動枠だけが表示されます。</div></div><div class="field full"><button class="primary-button" type="submit">予定を追加</button></div></form></div></section>
+          <section class="panel"><div class="panel-head"><div><div class="panel-title">練習予定を作成</div><div class="panel-note">カレンダーとホームに表示</div></div></div><div class="panel-body"><form id="eventForm" class="field-grid"><div id="eventDraftNotice" class="panel-note" style="align-items:center;justify-content:space-between;gap:8px" hidden>${newEventDraftRestored ? '<span>下書きを復元しました</span><button type="button" class="quiet-button" data-action="discard-event-draft">破棄</button>' : ''}</div><div class="field full"><label for="eventDate">日付</label><input id="eventDate" type="date" required value="${escapeHtml(newEventDraft.date)}"></div><div class="field full"><label>活動時間（任意）</label><div id="schedTimes-create"></div></div><div class="field full"><label for="eventTitle">練習内容</label><input id="eventTitle" required placeholder="例：合奏練習" value="${escapeHtml(newEventDraft.title)}"></div><div class="field full"><label for="eventPlace">場所</label><input id="eventPlace" required placeholder="例：音楽室" value="${escapeHtml(newEventDraft.place)}"></div><div class="field full"><label for="eventDetail">詳細</label><input id="eventDetail" placeholder="練習内容など" value="${escapeHtml(newEventDraft.detail)}"></div><div class="field full"><label>タイムテーブル（任意）</label><div id="schedMenus-create"></div><div class="panel-note" style="margin-top:6px">メニューを追加しなければ、これまでどおり活動枠だけが表示されます。</div></div><div class="field full"><button class="primary-button" type="submit">予定を追加</button></div></form></div></section>
           <section class="panel"><div class="panel-head"><div><div class="panel-title">連絡する</div><div class="panel-note">全体または個人あてに送れます</div></div></div><div class="panel-body"><button class="primary-button" type="button" data-action="compose-notice" style="width:100%">連絡する</button></div></section>
           ${ownerPanel}
         </div></div>
@@ -928,7 +989,6 @@ function renderAdmin() {
     const isIosDevice = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const isStandaloneApp = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
     const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-    const withTimeout = (promise, ms) => Promise.race([promise, new Promise(resolve => setTimeout(resolve, ms))]);
     function urlBase64ToUint8Array(base64) {
       const padded = (base64 + '='.repeat((4 - base64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
       const raw = atob(padded);
@@ -951,8 +1011,13 @@ function renderAdmin() {
         const subscription = await registration.pushManager.getSubscription();
         next = subscription && Notification.permission === 'granted' ? 'on' : 'off';
         if (next === 'on' && currentSession?.user && pushSyncedUserId !== currentSession.user.id) {
-          pushSyncedUserId = currentSession.user.id;
-          await registerPushSubscription(subscription).catch(error => console.warn('Push sync failed', error));
+          try {
+            await registerPushSubscription(subscription);
+            pushSyncedUserId = currentSession.user.id;
+          } catch (error) {
+            pushSyncedUserId = null;
+            console.warn('Push sync failed', error);
+          }
         }
       }
       if (next !== pushState) { pushState = next; if (currentSession?.user) render(); }
@@ -1552,7 +1617,7 @@ function renderAdmin() {
         <div class="stack">
           <section class="panel"><div class="panel-head"><div><div class="panel-title">マイページ</div><div class="panel-note">プロフィール情報</div></div><button type="button" class="secondary-button" data-action="edit-own-profile">編集</button></div><div class="panel-body"><div class="person-row"><div class="user-avatar">${escapeHtml(initials(data.userName || '♪'))}</div><div class="person-info"><div class="person-name">${escapeHtml(data.userName)}${data.isAdmin ? ' · 部活管理者' : ''}</div><div class="person-detail">${escapeHtml(currentMember?.part || 'パート未設定')} · ${currentMember?.grade ? `${currentMember.grade}年生` : '学年未設定'}</div></div></div></div></section>
           ${data.isAdmin ? `<button type="button" class="settings-action" data-action="open-admin"><span class="contact-option-icon">⚙</span><span class="settings-action-main"><span class="settings-action-title">管理者画面</span><br><span class="settings-action-note">部員・連絡・団体の管理</span></span>${pendingCount ? `<span class="nav-badge">${pendingCount}</span>` : ''}<span aria-hidden="true">→</span></button>` : ''}
-          <button type="button" class="settings-action" data-action="copy-invite-link"><span class="contact-option-icon">↗</span><span class="settings-action-main"><span class="settings-action-title">部員招待</span><br><span class="settings-action-note">招待リンクをコピーして部員に共有</span></span><span aria-hidden="true">→</span></button>
+          <button type="button" class="settings-action" data-action="copy-invite-link"><span class="contact-option-icon">↗</span><span class="settings-action-main"><span class="settings-action-title">部員招待</span><br><span class="settings-action-note">共有シートから招待リンクを送る</span></span><span aria-hidden="true">→</span></button>
           <button type="button" class="settings-action" data-action="tutorial-restart"><span class="contact-option-icon">▷</span><span class="settings-action-main"><span class="settings-action-title">チュートリアルをもう一度見る</span><br><span class="settings-action-note">Tuttiの基本的な使い方を確認</span></span><span aria-hidden="true">→</span></button>
           <a class="settings-action" href="https://romantic-search-074.notion.site/Tutti-4276e23430d980e68453f152e8a993a6?source=copy_link" target="_blank" rel="noopener noreferrer"><span class="contact-option-icon">ⓘ</span><span class="settings-action-main"><span class="settings-action-title">使い方ガイド・お問い合わせ</span><br><span class="settings-action-note">Tuttiの使い方やサポートを確認する</span></span><span aria-hidden="true">↗</span></a>
           <button type="button" class="settings-action" data-action="open-group-switcher"><span class="contact-option-icon">⌄</span><span class="settings-action-main"><span class="settings-action-title">所属グループ</span><br><span class="settings-action-note">グループの切替・新しい団体への参加</span></span><span aria-hidden="true">→</span></button>
@@ -1668,10 +1733,7 @@ function renderAdmin() {
       url.searchParams.set('invite', data.inviteCode);
       return url.toString();
     }
-    async function copyInvitationLink() {
-      let url;
-      try { url = invitationUrl(); }
-      catch (error) { showToast(error.message); return false; }
+    async function copyInvitationLink(url) {
       if (!navigator.clipboard?.writeText) {
         showToast('コピーできません。招待リンクを画面から選択してコピーしてください。');
         if (!coachmark.active) openModal('部員招待リンク', `<div class="field"><label for="inviteLinkFallback">招待リンク</label><input id="inviteLinkFallback" readonly value="${escapeHtml(url)}"></div>`);
@@ -1687,6 +1749,30 @@ function renderAdmin() {
         if (!coachmark.active) openModal('部員招待リンク', `<div class="field"><label for="inviteLinkFallback">招待リンク</label><input id="inviteLinkFallback" readonly value="${escapeHtml(url)}"></div>`);
         return false;
       }
+    }
+    function shareInvitation() {
+      let url;
+      try { url = invitationUrl(); }
+      catch (error) { showToast(error.message); return; }
+      const title = 'Tuttiへの招待';
+      const text = '部活の連絡・備品管理アプリ「Tutti」に参加してください。';
+      if (navigator.share) {
+        try {
+          navigator.share({ title, text, url })
+            .then(() => showToast('招待リンクを共有しました'))
+            .catch(error => {
+              if (error.name !== 'AbortError') {
+                console.error('Could not share invitation link', error);
+                showToast('共有シートを開けませんでした');
+              }
+            });
+        } catch (error) {
+          console.error('Could not open invitation share sheet', error);
+          showToast('共有シートを開けませんでした');
+        }
+        return;
+      }
+      copyInvitationLink(url);
     }
     function shareInvitationToLine() {
       let url;
@@ -1801,6 +1887,130 @@ function renderAdmin() {
         if (item) item.title = input.value;
       });
     }
+    function hasNewEventDraftContent(draft) {
+      return Boolean(draft.title.trim() || draft.place.trim() || draft.detail.trim()
+        || draft.date !== draft.defaultDate || draft.schedule.start !== '16:00'
+        || draft.schedule.end || draft.schedule.items.length);
+    }
+    function newEventDraftSnapshot() {
+      syncScheduleDraft('create');
+      const form = document.getElementById('eventForm');
+      if (form) {
+        newEventDraft.date = document.getElementById('eventDate').value;
+        newEventDraft.title = document.getElementById('eventTitle').value;
+        newEventDraft.place = document.getElementById('eventPlace').value;
+        newEventDraft.detail = document.getElementById('eventDetail').value;
+      }
+      return {
+        ...newEventDraft,
+        schedule: {
+          start: scheduleDrafts.create.start,
+          end: scheduleDrafts.create.end,
+          items: scheduleDrafts.create.items.map(item => ({
+            title: item.title,
+            start: item.start,
+            end: item.end
+          }))
+        }
+      };
+    }
+    function saveNewEventDraft(key, draft) {
+      if (!key || !newEventDraftReady) return;
+      if (!hasNewEventDraftContent(draft)) {
+        eventDraftStorage.remove(key);
+        if (key === activeNewEventDraftKey) {
+          newEventDraftRestored = false;
+          updateNewEventDraftNotice();
+        }
+        return;
+      }
+      eventDraftStorage.save(key, draft);
+    }
+    function queueNewEventDraftSave() {
+      if (!newEventDraftReady || !activeNewEventDraftKey) return;
+      pendingNewEventDraftSave = {
+        key: activeNewEventDraftKey,
+        draft: newEventDraftSnapshot()
+      };
+      clearTimeout(newEventDraftSaveTimer);
+      newEventDraftSaveTimer = setTimeout(() => {
+        const pending = pendingNewEventDraftSave;
+        pendingNewEventDraftSave = null;
+        newEventDraftSaveTimer = null;
+        if (pending) saveNewEventDraft(pending.key, pending.draft);
+      }, 300);
+    }
+    function flushNewEventDraftSave() {
+      if (newEventDraftReady && document.getElementById('eventForm')) {
+        pendingNewEventDraftSave = {
+          key: activeNewEventDraftKey,
+          draft: newEventDraftSnapshot()
+        };
+      }
+      if (!pendingNewEventDraftSave) return;
+      clearTimeout(newEventDraftSaveTimer);
+      const pending = pendingNewEventDraftSave;
+      pendingNewEventDraftSave = null;
+      newEventDraftSaveTimer = null;
+      saveNewEventDraft(pending.key, pending.draft);
+    }
+    function updateNewEventDraftNotice() {
+      const notice = document.getElementById('eventDraftNotice');
+      if (!notice) return;
+      notice.innerHTML = newEventDraftRestored
+        ? '<span>下書きを復元しました</span><button type="button" class="quiet-button" data-action="discard-event-draft">破棄</button>'
+        : '';
+      notice.hidden = !newEventDraftRestored;
+    }
+    function ensureNewEventDraftLoaded() {
+      const key = data.schoolId ? eventDraftStorage.key(data.schoolId) : '';
+      if (key === activeNewEventDraftKey && newEventDraftReady) return;
+      flushNewEventDraftSave();
+      activeNewEventDraftKey = key;
+      newEventDraft = freshNewEventDraft();
+      scheduleDrafts.create = freshScheduleDraft();
+      newEventDraftRestored = false;
+      newEventDraftReady = false;
+      if (!key) return;
+      const saved = eventDraftStorage.load(key);
+      if (saved && hasNewEventDraftContent(saved)) {
+        newEventDraft = {
+          defaultDate: saved.defaultDate,
+          date: saved.date,
+          title: saved.title,
+          place: saved.place,
+          detail: saved.detail
+        };
+        scheduleDrafts.create = {
+          start: saved.schedule.start,
+          end: saved.schedule.end,
+          items: saved.schedule.items.map(item => ({ ...item })),
+          picker: null
+        };
+        newEventDraftRestored = true;
+      } else if (saved) {
+        eventDraftStorage.remove(key);
+      }
+      newEventDraftReady = true;
+    }
+    function clearNewEventDraft() {
+      if (newEventDraftSaveTimer) clearTimeout(newEventDraftSaveTimer);
+      if (pendingNewEventDraftSave?.key === activeNewEventDraftKey) pendingNewEventDraftSave = null;
+      newEventDraftSaveTimer = null;
+      if (activeNewEventDraftKey) eventDraftStorage.remove(activeNewEventDraftKey);
+      newEventDraft = freshNewEventDraft();
+      scheduleDrafts.create = freshScheduleDraft();
+      newEventDraftRestored = false;
+      const form = document.getElementById('eventForm');
+      if (form) {
+        document.getElementById('eventDate').value = newEventDraft.date;
+        document.getElementById('eventTitle').value = '';
+        document.getElementById('eventPlace').value = '';
+        document.getElementById('eventDetail').value = '';
+        renderScheduleEditor('create');
+      }
+      updateNewEventDraftNotice();
+    }
     function renderScheduleEditor(key) {
       const draft = scheduleDrafts[key];
       const timesBox = document.getElementById(`schedTimes-${key}`);
@@ -1835,6 +2045,7 @@ function renderAdmin() {
       slot.obj[slot.key] = `${String(clock.hour).padStart(2, '0')}:${String(clock.minute ?? 0).padStart(2, '0')}`;
       draft.picker = null;
       renderScheduleEditor(key);
+      if (key === 'create') queueNewEventDraftSave();
     }
     function buildSchedulePayload(key, fields) {
       syncScheduleDraft(key);
@@ -2166,7 +2377,7 @@ function renderAdmin() {
         if (demoActive) { exitDemo(); return; }
         privacyPolicyAccepted = false;
         try { sessionStorage.removeItem('tutti.registrationPrivacyAccepted'); } catch {}
-        withTimeout(pushSupported() ? disablePush({ quiet: true }).catch(() => {}) : Promise.resolve(), 2500).then(() => supabaseClient.auth.signOut()).then(({ error }) => { if(error) showToast('ログアウトに失敗しました'); });
+        supabaseClient.auth.signOut().then(({ error }) => { if(error) showToast('ログアウトに失敗しました'); });
         return;
       }
       if (target.dataset.action === 'switch-group') {
@@ -2178,7 +2389,7 @@ function renderAdmin() {
       if (target.dataset.action === 'contact-sheet') { openContactSheet(); return; }
       if (target.dataset.action === 'open-admin') { activePage = 'admin'; render(); return; }
       if (target.dataset.action === 'tutorial-restart') { startCoachmark(); return; }
-      if (target.dataset.action === 'copy-invite-link') { copyInvitationLink(); return; }
+      if (target.dataset.action === 'copy-invite-link') { shareInvitation(); return; }
       if (target.dataset.action === 'edit-own-profile') { openOwnProfileEditor(); return; }
       if (target.dataset.action === 'open-group-switcher') { openGroupSwitcher(); return; }
       if (target.dataset.action === 'start-account-deletion' && !demoActive) { openAccountDeletionStart(); return; }
@@ -2239,6 +2450,7 @@ function renderAdmin() {
       }
       if (target.dataset.page) {
         const previousPage = activePage;
+        if (previousPage === 'admin') flushNewEventDraftSave();
         activePage = target.dataset.page;
         if (previousPage === 'tuner' && activePage !== 'tuner') {
           stopTunerMic();
@@ -2271,6 +2483,7 @@ function renderAdmin() {
         if (slot) slot.obj[slot.key] = null;
         draft.picker = null;
         renderScheduleEditor(key);
+        if (key === 'create') queueNewEventDraftSave();
         return;
       }
       if (target.dataset.action === 'sched-pick-ok') { commitSchedulePicker(target.dataset.sched); return; }
@@ -2280,6 +2493,7 @@ function renderAdmin() {
         if (scheduleDrafts[key].items.length >= 30) { showToast('メニューは30件までです'); return; }
         scheduleDrafts[key].items.push({ title: '', start: null, end: null });
         renderScheduleEditor(key);
+        if (key === 'create') queueNewEventDraftSave();
         const inputs = document.querySelectorAll(`#schedMenus-${key} .menu-title`);
         if (inputs.length) inputs[inputs.length - 1].focus();
         return;
@@ -2290,6 +2504,7 @@ function renderAdmin() {
         scheduleDrafts[key].items.splice(Number(target.dataset.i), 1);
         scheduleDrafts[key].picker = null;
         renderScheduleEditor(key);
+        if (key === 'create') queueNewEventDraftSave();
         return;
       }
       if (target.dataset.action === 'toggle-event') {
@@ -2305,6 +2520,11 @@ function renderAdmin() {
       if (target.dataset.action==='edit-member') { const member=data.members[Number(target.dataset.index)]; if(member) openMemberModal(member); return; }
       if (target.dataset.action==='delete-member') { deleteMember(target.dataset.id).catch(showDatabaseError); return; }
       if (target.dataset.action==='save-theme') { saveTheme().catch(showDatabaseError); return; }
+      if (target.dataset.action === 'discard-event-draft') {
+        clearNewEventDraft();
+        showToast('下書きを破棄しました');
+        return;
+      }
       
       if (target.dataset.action==='add-song') { openSongModal(); return; }
       if (target.dataset.action==='edit-song') { const song=data.songs.find(item=>item.id===target.dataset.id); if(song) openSongModal(song); return; }
@@ -2545,6 +2765,7 @@ function renderAdmin() {
     });
     document.addEventListener('keydown', event => { if(event.key==='Escape' && !privacyPolicyModalOpen) closeModal(); });
     document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushNewEventDraftSave();
       if (document.visibilityState !== 'visible' || !tunerState.scheduler || !tunerState.audioContext) return;
       const context = tunerState.audioContext;
       if (context.state === 'suspended') context.resume().catch(() => {});
@@ -2557,6 +2778,7 @@ function renderAdmin() {
       }
       ensureToolAnimation();
     });
+    window.addEventListener('pagehide', flushNewEventDraftSave);
     let metroHoldTimer = null, metroHoldInterval = null, metroHoldHandled = false;
     document.addEventListener('pointerdown', event => {
       const button = event.target.closest?.('[data-metro-step]');
@@ -2572,8 +2794,10 @@ function renderAdmin() {
     document.addEventListener('pointercancel', () => { endMetroHold(); metroHoldHandled = false; });
     document.addEventListener('input', event => {
       if (event.target.id === 'metroRange') setMetroBpm(event.target.value);
+      if (event.target.closest?.('#eventForm')) queueNewEventDraftSave();
     });
     document.addEventListener('change', event => {
+      if (event.target.closest?.('#eventForm')) queueNewEventDraftSave();
       if (event.target.dataset.action === 'metro-flash') { tunerState.flash = event.target.checked; return; }
       if (event.target.dataset.action === 'metro-vibrate') { tunerState.vibrate = event.target.checked; return; }
       if (event.target.matches?.('[data-tuner-transposition]')) { tunerState.transposition = event.target.value; updateTunerReadouts(); return; }
@@ -2922,10 +3146,12 @@ function renderAdmin() {
           closeModal(); await loadWorkspace(currentSession.user); showToast('ライブラリを更新しました'); return;
         }
         if(form.id==='eventForm') {
+          queueNewEventDraftSave();
+          flushNewEventDraftSave();
           const payload = buildSchedulePayload('create', { id: null, title: document.getElementById('eventTitle').value.trim(), place: document.getElementById('eventPlace').value.trim(), detail: document.getElementById('eventDetail').value.trim(), date: document.getElementById('eventDate').value });
           const { error: saveError } = await supabaseClient.rpc('save_schedule', payload);
           if (saveError) throw saveError;
-          scheduleDrafts.create = freshScheduleDraft();
+          clearNewEventDraft();
           await loadWorkspace(currentSession.user); showToast('練習予定を追加しました'); return;
         }
                 if(form.id==='noticeForm') {
