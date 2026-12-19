@@ -976,8 +976,8 @@ function renderAdmin() {
     function announcementBodyMarkup(body) {
       return escapeHtml(body).replace(/https?:\/\/[^\s<]+/g, url => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
     }
-    function showAnnouncementSubmissionError(error, stage) {
-      console.error('Announcement submission failed', error);
+    function showAnnouncementSubmissionError(error, stage, fileDiagnostics = null) {
+      console.error('Announcement submission failed', { stage, ...fileDiagnostics, error });
       const message = String(error?.message || '');
       const status = Number(error?.status || error?.statusCode);
       const code = String(error?.code || error?.statusCode || '').toLowerCase();
@@ -3200,9 +3200,12 @@ function renderAdmin() {
           submitButton.setAttribute('aria-busy', 'true');
           submitButton.textContent = '送信中…';
           let stage = 'send';
+          let attachmentFile = null;
+          let resolvedContentType = '';
           try {
             const fileInput = document.getElementById('noticeFile');
             const file = fileInput ? fileInput.files[0] : null;
+            attachmentFile = file;
             if (file && (/^audio\//i.test(file.type) || /\.(mp3|m4a|wav|ogg|aac|flac|opus|wma|aiff?)$/i.test(file.name))) {
               showToast('サーバー強化中のため現在準備中です（リンク共有をご利用ください）');
               return;
@@ -3234,6 +3237,7 @@ function renderAdmin() {
                 tiff: 'image/tiff'
               };
               const contentType = contentTypeByExtension[fileExt] || file.type || 'application/octet-stream';
+              resolvedContentType = contentType;
               const allowedContentTypes = new Set([
                 'application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp',
                 'image/avif', 'image/heic', 'image/heif', 'image/bmp', 'image/tiff'
@@ -3242,9 +3246,25 @@ function renderAdmin() {
                 showToast('PDFまたは対応している画像ファイルを添付してください。');
                 return;
               }
+              let uploadBody;
+              try {
+                if (typeof file.arrayBuffer !== 'function') throw new Error('File.arrayBuffer is unavailable');
+                const buffer = await file.arrayBuffer();
+                uploadBody = new Blob([buffer], { type: contentType });
+              } catch (error) {
+                console.error('Announcement attachment could not be read', {
+                  fileName: file.name,
+                  fileType: file.type,
+                  resolvedContentType,
+                  fileSize: file.size,
+                  error
+                });
+                showToast('ファイルを読み込めませんでした。一度スマホ本体に保存してから選択してください。');
+                return;
+              }
               const storage = supabaseClient.storage.from('announcement-files');
-              const upload = await storage.upload(path, file, {
-                contentType,
+              const upload = await storage.upload(path, uploadBody, {
+                contentType: resolvedContentType,
                 upsert: false
               });
               if (upload.error) throw upload.error;
@@ -3276,7 +3296,12 @@ function renderAdmin() {
               .catch(error => { console.error('Announcement push failed', error); showToast('投稿しました（通知は送信できませんでした）'); });
             return;
           } catch (error) {
-            showAnnouncementSubmissionError(error, stage);
+            showAnnouncementSubmissionError(error, stage, attachmentFile ? {
+              fileName: attachmentFile.name,
+              fileType: attachmentFile.type,
+              resolvedContentType,
+              fileSize: attachmentFile.size
+            } : null);
           } finally {
             form.dataset.submitting = 'false';
             submitButton.disabled = false;
