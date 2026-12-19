@@ -973,6 +973,26 @@ function renderAdmin() {
       const toast = document.getElementById('toast'); toast.textContent = message; toast.classList.add('show');
       clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
     }
+    function showAnnouncementSubmissionError(error, stage) {
+      console.error('Announcement submission failed', error);
+      const message = String(error?.message || '');
+      if (navigator.onLine === false || /failed to fetch|networkerror|load failed|fetch failed/i.test(message)) {
+        showToast('通信が不安定です。電波の良いところで再度お試しください。');
+        return;
+      }
+      const status = Number(error?.status || error?.statusCode);
+      if (stage === 'upload') {
+        if (status === 413 || /payload too large|file size|maximum.*size/i.test(message)) {
+          showToast('ファイルのサイズが上限を超えています。サイズを小さくして再度お試しください。');
+        } else if (status === 415 || /mime|content.?type|unsupported.*type/i.test(message)) {
+          showToast('このファイル形式には対応していません。PDFまたは画像を添付してください。');
+        } else {
+          showToast('ファイルのアップロードに失敗しました。再度お試しください。');
+        }
+        return;
+      }
+      showToast('連絡を送信できませんでした。入力内容をご確認のうえ、再度お試しください。');
+    }
     function openModal(title, body) {
       modalBackdrop.classList.remove('bottom-sheet-open');
       modal.innerHTML = `<div class="modal-head"><div class="modal-title" id="modalTitle">${title}</div><button class="icon-button" data-action="close-modal" aria-label="閉じる">×</button></div><div class="modal-body">${body}</div>`;
@@ -3154,57 +3174,81 @@ function renderAdmin() {
           clearNewEventDraft();
           await loadWorkspace(currentSession.user); showToast('練習予定を追加しました'); return;
         }
-                if(form.id==='noticeForm') {
-          const fileInput = document.getElementById('noticeFile');
-          const file = fileInput ? fileInput.files[0] : null;
-          if (file && (/^audio\//i.test(file.type) || /\.(mp3|m4a|wav|ogg|aac|flac|opus|wma|aiff?)$/i.test(file.name))) {
-            showToast('サーバー強化中のため現在準備中です（リンク共有をご利用ください）');
+        if(form.id==='noticeForm') {
+          if (form.dataset.submitting === 'true') return;
+          form.dataset.submitting = 'true';
+          const submitButton = form.querySelector('button[type="submit"]');
+          const originalButtonText = submitButton.textContent;
+          submitButton.disabled = true;
+          submitButton.setAttribute('aria-busy', 'true');
+          submitButton.textContent = '送信中…';
+          let stage = 'send';
+          try {
+            const fileInput = document.getElementById('noticeFile');
+            const file = fileInput ? fileInput.files[0] : null;
+            if (file && (/^audio\//i.test(file.type) || /\.(mp3|m4a|wav|ogg|aac|flac|opus|wma|aiff?)$/i.test(file.name))) {
+              showToast('サーバー強化中のため現在準備中です（リンク共有をご利用ください）');
+              return;
+            }
+            let bodyText = document.getElementById('noticeBody').value.trim();
+            const titleText = document.getElementById('noticeTitle').value.trim();
+
+            if (file) {
+              stage = 'upload';
+              const fileExt = file.name.match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase() || '';
+              const fileName = `${crypto.randomUUID()}${fileExt ? `.${fileExt}` : ''}`;
+              const path = `${data.schoolId}/${fileName}`;
+              const contentTypeByExtension = {
+                pdf: 'application/pdf',
+                jpg: 'image/jpeg',
+                jpeg: 'image/jpeg',
+                png: 'image/png',
+                gif: 'image/gif',
+                webp: 'image/webp',
+                avif: 'image/avif',
+                heic: 'image/heic',
+                heif: 'image/heif',
+                svg: 'image/svg+xml'
+              };
+              const upload = await supabaseClient.storage.from('song-audio').upload(path, file, {
+                contentType: contentTypeByExtension[fileExt] || file.type || 'application/octet-stream',
+                upsert: false
+              });
+              if (upload.error) throw upload.error;
+
+              const { data: publicUrlData } = supabaseClient.storage.from('song-audio').getPublicUrl(path);
+              bodyText += `\n\n📎 添付ファイル（${file.name}）:\n${publicUrlData.publicUrl}`;
+              stage = 'send';
+            }
+
+            const isPrivateNotice = form.dataset.mode === 'private';
+            const recipientIds = isPrivateNotice ? [...document.querySelectorAll('input[name="noticeRecipient"]:checked')].map(box => box.value) : [];
+            if (isPrivateNotice && !recipientIds.length) { showToast('送り先を1人以上選んでください'); return; }
+            const row = { school_id: data.schoolId, author_id: currentProfile.id, title: titleText, body: bodyText };
+            if (isPrivateNotice) row.recipient_ids = recipientIds;
+            const posted = checkedData(await supabaseClient.from('announcements').insert(row).select('id').single());
+
+            stage = 'send';
+            await loadWorkspace(currentSession.user);
+            if (isPrivateNotice) {
+              showToast(`${recipientIds.length}人に送信しました`);
+              openModal('送信が完了しました', `<div class="share-done"><p>「${escapeHtml(titleText)}」を選んだ${recipientIds.length}人に送りました。<br>相手のホーム画面の連絡カードに表示されます。</p><button type="button" class="secondary-button" data-action="close-modal">閉じる</button></div>`);
+              return;
+            }
+            showToast('全体連絡を投稿しました');
+            openModal('投稿が完了しました', `<div class="share-done"><p>「${escapeHtml(titleText)}」を投稿しました。<br>LINEグループにも知らせると、見逃しが減ります。</p>${lineShareButton(titleText, false)}<button type="button" class="secondary-button" data-action="close-modal">閉じる</button></div>`);
+            sendAnnouncementPush(posted.id)
+              .then(result => { if (result && typeof result.delivered === 'number') showToast(`全体連絡を投稿し、${result.delivered}台に通知しました`); })
+              .catch(error => { console.error('Announcement push failed', error); showToast('投稿しました（通知は送信できませんでした）'); });
             return;
+          } catch (error) {
+            showAnnouncementSubmissionError(error, stage);
+          } finally {
+            form.dataset.submitting = 'false';
+            submitButton.disabled = false;
+            submitButton.removeAttribute('aria-busy');
+            submitButton.textContent = originalButtonText;
           }
-          let bodyText = document.getElementById('noticeBody').value.trim();
-          const titleText = document.getElementById('noticeTitle').value.trim();
-
-          // ① もしファイルが選択されていたら、Supabase Storageにアップロードする
-          if (file) {
-            // ユニークなファイルパスを作成 (学校ID / 時間 / ファイル名)
-            const fileExt = file.name.split('.').pop();
-            const fileName = `${Date.now()}.${fileExt}`;
-            const path = `${data.schoolId}/${fileName}`;
-
-            // アプリ内に既にある 'song-audio' バケットをファイル置き場として流用
-            const upload = await supabaseClient.storage.from('song-audio').upload(path, file, {
-              contentType: file.type,
-              upsert: true
-            });
-            if (upload.error) throw upload.error;
-
-            // アップロードしたファイルの公開URLを取得
-            const { data: publicUrlData } = supabaseClient.storage.from('song-audio').getPublicUrl(path);
-            
-            // ② 本文の末尾に、部員がダウンロードできるリンクを自動で追記
-            bodyText += `\n\n📎 添付ファイル:\n${publicUrlData.publicUrl}`;
-          }
-
-          // ③ 既存のテーブル構造に合わせて保存する（author_idもバッチリ含めています）
-          const isPrivateNotice = form.dataset.mode === 'private';
-          const recipientIds = isPrivateNotice ? [...document.querySelectorAll('input[name="noticeRecipient"]:checked')].map(box => box.value) : [];
-          if (isPrivateNotice && !recipientIds.length) { showToast('送り先を1人以上選んでください'); return; }
-          const row = { school_id: data.schoolId, author_id: currentProfile.id, title: titleText, body: bodyText };
-          if (isPrivateNotice) row.recipient_ids = recipientIds;
-          const posted = checkedData(await supabaseClient.from('announcements').insert(row).select('id').single());
-          
-          await loadWorkspace(currentSession.user); 
-          if (isPrivateNotice) {
-            showToast(`${recipientIds.length}人に送信しました`);
-            openModal('送信が完了しました', `<div class="share-done"><p>「${escapeHtml(titleText)}」を選んだ${recipientIds.length}人に送りました。<br>相手のホーム画面の連絡カードに表示されます。</p><button type="button" class="secondary-button" data-action="close-modal">閉じる</button></div>`);
-            return;
-          }
-          showToast('全体連絡を投稿しました'); 
-          openModal('投稿が完了しました', `<div class="share-done"><p>「${escapeHtml(titleText)}」を投稿しました。<br>LINEグループにも知らせると、見逃しが減ります。</p>${lineShareButton(titleText, false)}<button type="button" class="secondary-button" data-action="close-modal">閉じる</button></div>`);
-          sendAnnouncementPush(posted.id)
-            .then(result => { if (result && typeof result.delivered === 'number') showToast(`全体連絡を投稿し、${result.delivered}台に通知しました`); })
-            .catch(error => { console.error('Announcement push failed', error); showToast('投稿しました（通知は送信できませんでした）'); });
-          return;
         }
 
       } catch (error) { showDatabaseError(error); }
