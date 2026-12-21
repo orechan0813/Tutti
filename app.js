@@ -69,7 +69,8 @@
       view: 'metronome', bpm: 120, beats: 4, subdivision: 1, volume: 0.7, accentPattern: 0,
       flash: false, vibrate: false, a4: (() => { try { const value = Number(localStorage.getItem('tutti.tuner.a4')); return value >= 435 && value <= 446 ? value : 442; } catch { return 442; } })(),
       transposition: 'C', noteStyle: 'letters', tapTimes: [], audioContext: null, scheduler: null,
-      nextTickTime: 0, tickCount: 0, beatEvents: [], currentBeat: { time: 0, index: 0 },
+      nextTickTime: 0, tickCount: 0, beatEvents: [], scheduledOscillators: new Set(), startInProgress: false,
+      startSequence: 0, currentBeat: { time: 0, index: 0 },
       backgroundAudio: null, referenceOscillator: null, referenceGain: null, referenceNote: 'A4',
       micContext: null, micStream: null, analyser: null, micBuffer: null, micActive: false,
       micError: '', pitch: null, pitchHistory: [], lastPitchAt: 0, animationFrame: 0, flashTimer: null
@@ -1277,8 +1278,18 @@ function renderAdmin() {
         button.textContent = tunerState.scheduler ? '■' : '▶';
         button.setAttribute('aria-label', label);
       });
-      if (tunerState.scheduler && 'mediaSession' in navigator && window.MediaMetadata) {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: `メトロノーム (BPM ${tunerState.bpm})`, artist: data.clubName || 'Tutti', album: 'Tutti' });
+      if (tunerState.scheduler) updateMetroMediaMetadata();
+    }
+    function updateMetroMediaMetadata() {
+      if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: 'Tutti メトロノーム',
+          artist: `${tunerState.bpm} BPM`,
+          album: data.clubName || 'Tutti'
+        });
+      } catch (error) {
+        console.warn('Metronome media metadata could not be updated', error);
       }
     }
     function setMetroBpm(value) {
@@ -1321,6 +1332,8 @@ function renderAdmin() {
       gain.gain.exponentialRampToValueAtTime(Math.max(0.008, tunerState.volume * volume), time + 0.003);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
       oscillator.connect(gain); gain.connect(context.destination);
+      tunerState.scheduledOscillators.add(oscillator);
+      oscillator.addEventListener('ended', () => tunerState.scheduledOscillators.delete(oscillator), { once: true });
       oscillator.start(time); oscillator.stop(time + 0.06);
     }
     function startMetroBackgroundAudio() {
@@ -1329,21 +1342,27 @@ function renderAdmin() {
         audio.loop = true;
         audio.setAttribute('playsinline', '');
         audio.src = SILENT_WAV;
+        audio.volume = 0.02;
         audio.hidden = true;
         document.body.appendChild(audio);
         tunerState.backgroundAudio = audio;
       }
-      tunerState.backgroundAudio.play().catch(() => {});
+      return tunerState.backgroundAudio.play().catch(error => {
+        console.warn('Metronome keep-alive audio could not start', error);
+      });
     }
     function registerMetroMediaSession() {
       if (!('mediaSession' in navigator)) return;
-      try {
-        if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: `メトロノーム (BPM ${tunerState.bpm})`, artist: data.clubName || 'Tutti', album: 'Tutti' });
-        navigator.mediaSession.playbackState = 'playing';
-        navigator.mediaSession.setActionHandler('play', startMetronome);
-        navigator.mediaSession.setActionHandler('pause', stopMetronome);
-        navigator.mediaSession.setActionHandler('stop', stopMetronome);
-      } catch {}
+      updateMetroMediaMetadata();
+      const setHandler = (action, handler) => {
+        try { navigator.mediaSession.setActionHandler(action, handler); }
+        catch (error) { console.warn(`Media Session ${action} action is unavailable`, error); }
+      };
+      setHandler('play', startMetronome);
+      setHandler('pause', stopMetronome);
+      setHandler('stop', stopMetronome);
+      try { navigator.mediaSession.playbackState = 'playing'; }
+      catch (error) { console.warn('Metronome media playback state could not be updated', error); }
     }
     function restorePlayerMediaSession() {
       if (!('mediaSession' in navigator)) return;
@@ -1363,10 +1382,16 @@ function renderAdmin() {
       } catch {}
     }
     async function startMetronome() {
-      if (tunerState.scheduler) return;
+      if (tunerState.scheduler || tunerState.startInProgress) return;
+      tunerState.startInProgress = true;
+      const request = ++tunerState.startSequence;
       try {
         const context = metroAudioContext();
+        const keepAliveStarted = startMetroBackgroundAudio();
+        registerMetroMediaSession();
         if (context.state === 'suspended') await context.resume();
+        await keepAliveStarted;
+        if (request !== tunerState.startSequence) return;
         const now = context.currentTime;
         tunerState.tickCount = 1;
         tunerState.currentBeat = { time: now, index: 0 };
@@ -1375,7 +1400,7 @@ function renderAdmin() {
         scheduleMetroClick(context, now, 'strong');
         tunerState.scheduler = window.setInterval(() => {
           if (context.state === 'suspended') context.resume().catch(() => {});
-          const horizon = context.currentTime + 0.12;
+          const horizon = context.currentTime + (document.visibilityState === 'hidden' ? 2 : 0.12);
           let scheduled = 0;
           while (tunerState.nextTickTime < horizon && scheduled++ < 24) {
             const step = tunerState.tickCount;
@@ -1388,20 +1413,30 @@ function renderAdmin() {
             tunerState.tickCount++;
           }
         }, 25);
-        startMetroBackgroundAudio();
-        registerMetroMediaSession();
         syncMetroReadouts();
         ensureToolAnimation();
       } catch (error) {
+        stopMetronome();
         console.error('Metronome could not start', error);
         showToast('メトロノームを開始できませんでした');
+      } finally {
+        if (request === tunerState.startSequence) tunerState.startInProgress = false;
       }
     }
     function stopMetronome() {
+      tunerState.startSequence++;
+      tunerState.startInProgress = false;
       if (tunerState.scheduler) window.clearInterval(tunerState.scheduler);
       tunerState.scheduler = null;
+      tunerState.scheduledOscillators.forEach(oscillator => {
+        try { oscillator.stop(); } catch {}
+      });
+      tunerState.scheduledOscillators.clear();
       tunerState.beatEvents = [];
-      if (tunerState.backgroundAudio) tunerState.backgroundAudio.pause();
+      if (tunerState.backgroundAudio) {
+        tunerState.backgroundAudio.pause();
+        tunerState.backgroundAudio.currentTime = 0;
+      }
       syncMetroReadouts();
       restorePlayerMediaSession();
     }
@@ -2419,12 +2454,18 @@ function renderAdmin() {
       }
       if (target.dataset.action === 'switch-group') {
         closeModal();
+        if (activePage === 'tuner') stopMetronome();
         activePage = 'home';
         loadWorkspace(currentSession.user, target.dataset.schoolId).catch(handleWorkspaceError);
         return;
       }
       if (target.dataset.action === 'contact-sheet') { openContactSheet(); return; }
-      if (target.dataset.action === 'open-admin') { activePage = 'admin'; render(); return; }
+      if (target.dataset.action === 'open-admin') {
+        if (activePage === 'tuner') stopMetronome();
+        activePage = 'admin';
+        render();
+        return;
+      }
       if (target.dataset.action === 'tutorial-restart') { startCoachmark(); return; }
       if (target.dataset.action === 'copy-invite-link') { shareInvitation(); return; }
       if (target.dataset.action === 'edit-own-profile') { openOwnProfileEditor(); return; }
@@ -2488,6 +2529,7 @@ function renderAdmin() {
       if (target.dataset.page) {
         const previousPage = activePage;
         if (previousPage === 'admin') flushNewEventDraftSave();
+        if (previousPage === 'tuner' && target.dataset.page !== 'tuner') stopMetronome();
         activePage = target.dataset.page;
         if (previousPage === 'tuner' && activePage !== 'tuner') {
           stopTunerMic();
@@ -2663,7 +2705,10 @@ function renderAdmin() {
       view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
       view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate, true);
       view.setUint16(32, 1, true); view.setUint16(34, 8, true); write(36, 'data');
-      view.setUint32(40, frameCount, true); bytes.fill(128, 44);
+      view.setUint32(40, frameCount, true);
+      for (let index = 0; index < frameCount; index++) {
+        bytes[44 + index] = 128 + Math.round(Math.sin(2 * Math.PI * 100 * index / sampleRate));
+      }
       return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
     })();
     const playerState = { audio: null, bar: null, songId: null, seeking: false };
@@ -2815,7 +2860,9 @@ function renderAdmin() {
       }
       ensureToolAnimation();
     });
-    window.addEventListener('pagehide', flushNewEventDraftSave);
+    window.addEventListener('pagehide', () => {
+      flushNewEventDraftSave();
+    });
     let metroHoldTimer = null, metroHoldInterval = null, metroHoldHandled = false;
     document.addEventListener('pointerdown', event => {
       const button = event.target.closest?.('[data-metro-step]');
