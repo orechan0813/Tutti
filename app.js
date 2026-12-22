@@ -482,7 +482,7 @@
       const [members, scheduleRows, reports, songRows, announcementRows, settingsData, equipmentItemRows, equipmentLoanRows, scheduleItemRows] = await Promise.all([
         readRows(supabaseClient.from('school_memberships').select('user_id, school_id, full_name, part, grade, grade_as_of, is_admin').eq('school_id', schoolId).order('full_name'), 'school_memberships'),
         readScheduleRows(schoolId),
-        readRows(supabaseClient.from('reports').select('id, reporter_id, kind, report_date, title, reason, arrival_at, photo_url, status, created_at').eq('school_id', schoolId).order('created_at', { ascending: false }), 'reports'),
+        readRows(supabaseClient.from('reports').select('id, reporter_id, kind, report_date, title, reason, arrival_at, photo_url, status, created_at, updated_at').eq('school_id', schoolId).order('created_at', { ascending: false }), 'reports'),
         readRows(supabaseClient.from('songs').select('id, title, sort_reading, composer, arranger, drive_url, youtube_url, audio_file_path').eq('school_id', schoolId), 'songs'),
         loadAnnouncementRows(schoolId),
         readOptionalRow(supabaseClient.from('club_settings').select('theme_page, theme_ink, theme_font').eq('school_id', schoolId).maybeSingle(), 'club_settings'),
@@ -513,7 +513,7 @@
         plan,
         members: members.map(member => ({ id: member.user_id, name: member.full_name, part: formatPart(member.part), grade: currentGrade(member.grade, member.grade_as_of), role: member.is_admin })),
         events: scheduleRows.map(item => ({ id: item.id, date: japanDateKey(item.starts_at), time: item.starts_time_set === false ? '' : toJapanTime(item.starts_at), endTime: item.ends_at ? toJapanTime(item.ends_at) : '', title: item.title, place: item.location, detail: item.content, items: scheduleItemRows.filter(row => row.schedule_id === item.id).map(row => ({ id: row.id, title: row.title, start: (row.start_time || '').slice(0, 5), end: (row.end_time || '').slice(0, 5) })) })),
-        requests: reportsForView.map(item => ({ id: item.id, dbStatus: item.status, type: reportKindLabel(item.kind), kind: item.kind, title: item.title, body: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : ''].filter(Boolean).join(' · '), name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', date: item.report_date, status: reportStatusLabel(item.status), photoPath: item.photo_url, photoUrl: item.photoUrl })),
+        requests: reportsForView.map(item => ({ id: item.id, dbStatus: item.status, type: reportKindLabel(item.kind), kind: item.kind, title: item.title, body: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : ''].filter(Boolean).join(' · '), name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', date: item.report_date, status: reportStatusLabel(item.status), createdAt: item.created_at || null, updatedAt: item.updated_at || null, photoPath: item.photo_url, photoUrl: item.photoUrl })),
         absences: reports.filter(item => item.kind === 'absence').map(item => ({ id: item.id, reporterId: item.reporter_id, name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', title: item.title || '', isLate: Boolean(item.arrival_at) || String(item.title || '').includes('遅刻'), arrivalAt: item.arrival_at || null, status: item.status || '', createdAt: item.created_at || '', detail: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : '欠席'].filter(Boolean).join(' · '), date: item.report_date })),
         songs: songRows.map(item => ({ id: item.id, title: item.title, byline: [item.composer, item.arranger && `${item.arranger} 編曲`].filter(Boolean).join(' / '), sortKey: item.sort_reading, drive: item.drive_url, youtube: item.youtube_url, audioKey: item.audio_file_path })),
         notices: announcementRows
@@ -621,22 +621,23 @@
       const registering = authMode === 'signup';
       const title = signedIn ? '部活プロフィールを確認' : registering ? '新規部員登録' : 'Tutti にログイン';
       const message = authMessage || (signedIn ? '所属団体のデータを読み込んでいます。' : registering ? signupType === 'create' ? '団体と管理者アカウントを作成します。' : '招待コードを使って既存の団体に参加します。' : 'メールアドレスとパスワードでログインしてください。');
+      const schoolAccountNotice = '<div class="create-tip school-account-note">Tutti は学校・部活動で利用する学校用アカウント向けです。学校・部活動から利用を認められたアカウントでログイン／登録してください。</div>';
       const registrationOptions = `<fieldset class="field full" style="border:0;padding:0;margin:0"><legend class="field" style="margin-bottom:7px">登録方法</legend><div class="auth-mode-options"><label class="auth-mode-option"><input type="radio" name="registrationMode" value="create" ${signupType === 'create' ? 'checked' : ''} required><span>部活・団体を新しく登録する（管理者アカウント）</span></label><label class="auth-mode-option"><input type="radio" name="registrationMode" value="join" ${signupType === 'join' ? 'checked' : ''} required><span>既存の部活に参加する（一般部員アカウント）</span></label></div></fieldset>`;
       const organizationFields = '<div class="field full"><label for="authSchoolName">学校名</label><input id="authSchoolName" name="schoolName" autocomplete="organization" placeholder="例：青葉高校" required></div><div class="field full"><label for="authClubName">部活・団体名</label><input id="authClubName" name="clubName" placeholder="例：吹奏楽部" required></div>';
       const memberFields = `<div class="field"><label for="authGrade">現在の学年</label><select id="authGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div>${partControlMarkup('authPartPrimary', 'メインパート', '', { name: 'partPrimary', required: true })}${partControlMarkup('authPartSecondary', 'サブパート（任意）', '', { name: 'partSecondary' })}<div class="field full"><label for="authInviteCode">招待コード</label><input id="authInviteCode" name="inviteCode" autocomplete="off" autocapitalize="characters" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" placeholder="12桁のコード" required></div><div class="field full"><label for="authFullName">氏名</label><input id="authFullName" name="fullName" autocomplete="name" required></div>`;
       const signupFields = registering ? `${registrationOptions}${signupType === 'create' ? organizationFields : memberFields}` : '';
       if (!signedIn && pendingOtpEmail) {
-        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールで認証</h1><p class="auth-message">${escapeHtml(pendingOtpEmail)} に認証コードを送信しました。メール内のリンクでも認証できます。</p><form id="otpForm" class="field-grid"><div class="field full"><label for="authOtp">認証コード</label><input id="authOtp" name="token" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div><div class="field full"><button class="primary-button" type="submit">認証して続ける</button></div></form><button type="button" class="secondary-button" data-auth-action="email-otp">認証メールを再送信</button><button type="button" class="secondary-button" data-auth-action="cancel-confirmation">ログイン画面に戻る</button><div class="auth-error" id="authError"></div></section>`;
+        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールで認証</h1><p class="auth-message">${escapeHtml(pendingOtpEmail)} に認証コードを送信しました。メール内のリンクでも認証できます。</p>${schoolAccountNotice}<form id="otpForm" class="field-grid"><div class="field full"><label for="authOtp">認証コード</label><input id="authOtp" name="token" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div><div class="field full"><button class="primary-button" type="submit">認証して続ける</button></div></form><button type="button" class="secondary-button" data-auth-action="email-otp">認証メールを再送信</button><button type="button" class="secondary-button" data-auth-action="cancel-confirmation">ログイン画面に戻る</button><div class="auth-error" id="authError"></div></section>`;
         return;
       }
       if (!signedIn && pendingConfirmationEmail) {
-        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールアドレスの確認</h1><p class="auth-message">${escapeHtml(pendingConfirmationEmail)} に確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。</p><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="cancel-confirmation">ログイン画面に戻る</button></section>`;
+        document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールアドレスの確認</h1><p class="auth-message">${escapeHtml(pendingConfirmationEmail)} に確認メールを送信しました。メール内のリンクをクリックして登録を完了してください。</p>${schoolAccountNotice}<button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="cancel-confirmation">ログイン画面に戻る</button></section>`;
         return;
       }
       const signedInActions = '<button class="secondary-button" data-auth-action="sign-out">ログアウト</button>';
       const authProviderButtons = '<div class="auth-provider-buttons"><button type="button" class="auth-provider-button" data-auth-action="google-auth"><span class="auth-provider-mark google" aria-hidden="true">G</span>Googleでログイン</button><button type="button" class="auth-provider-button" data-auth-action="microsoft-auth"><span class="auth-provider-mark microsoft" aria-hidden="true">M</span>Microsoftでログイン</button></div><div class="auth-divider">またはメールアドレス</div>';
       const authForm = `<form id="authForm" class="field-grid">${signupFields}<div class="field full"><label for="authEmail">メールアドレス</label><input id="authEmail" name="email" type="email" autocomplete="email" required></div><div class="field full"><label for="authPassword">パスワード</label><input id="authPassword" name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}" minlength="6" required></div><div class="field full"><button class="primary-button" type="submit">${registering ? '登録する' : 'ログイン'}</button></div></form><button type="button" class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="email-otp">メールにワンタイムコードを送信</button><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="toggle-mode">${registering ? 'ログイン画面に戻る' : '新規部員登録'}</button>${registering ? '' : '<button type="button" class="demo-button" data-auth-action="start-demo">▶　デモ画面を試す（登録不要）</button><p class="demo-hint">架空の部活データで、そのまま体験できます</p>'}`;
-      document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${signedIn ? signedInActions : `${authProviderButtons}${registering && signupType === 'create' ? '<div class="create-tip"><strong>はじめに：</strong>顧問の先生や代表者が、まず<strong>部活専用のGoogleアカウント（Gmailアドレス）</strong>を新しく取得し、そのアドレスで登録してください。登録後、ホーム画面下部の<strong>招待コード（リンク）</strong>をLINEグループ等に送れば、部員が参加できます。</div>' : ''}${authForm}`}<div class="auth-error" id="authError"></div>${signedIn ? '' : `<p class="guide-row">${guideLinkMarkup()}</p>`}</section>`;
+      document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${signedIn ? signedInActions : `${schoolAccountNotice}${authProviderButtons}${registering && signupType === 'create' ? '<div class="create-tip"><strong>はじめに：</strong>顧問の先生や代表者が、まず<strong>部活専用のGoogleアカウント（Gmailアドレス）</strong>を新しく取得し、そのアドレスで登録してください。登録後、ホーム画面下部の<strong>招待コード（リンク）</strong>をLINEグループ等に送れば、部員が参加できます。</div>' : ''}${authForm}`}<div class="auth-error" id="authError"></div>${signedIn ? '' : `<p class="guide-row">${guideLinkMarkup()}</p>`}</section>`;
       const inviteInput = document.getElementById('authInviteCode');
       if (registering && signupType === 'join' && inviteInput && validInvitationCodeFromUrl) inviteInput.value = validInvitationCodeFromUrl;
       if (registering && !privacyPolicyAccepted && !privacyPolicyModalOpen) openRegistrationPolicy();
@@ -993,12 +994,12 @@ function renderAdmin() {
             <div class="panel-head">
               <div>
                 <div class="panel-title">楽器の購入・修理希望</div>
-                <div class="panel-note">確認待ち ${data.requests.filter(item => item.kind === 'purchase_repair' && item.status === '確認待ち').length}件</div>
+                <div class="panel-note">確認待ち ${data.requests.filter(item => item.kind === 'purchase_repair' && item.dbStatus === 'pending').length}件</div>
               </div>
             </div>
             <div class="request-list">
-              ${data.requests.filter(item => item.kind === 'purchase_repair').length ? 
-                data.requests.filter(item => item.kind === 'purchase_repair').map(item => `
+              ${data.requests.filter(item => item.kind === 'purchase_repair' && item.dbStatus === 'pending').length ?
+                data.requests.filter(item => item.kind === 'purchase_repair' && item.dbStatus === 'pending').map(item => `
                   <div class="request-row">
                     <div>
                       <div class="request-title">${escapeHtml(item.title)}</div>
@@ -1008,7 +1009,6 @@ function renderAdmin() {
                       </div>
                     </div>
                     <div class="inline-actions">
-                      <span class="request-state ${item.status==='対応済み'?'approved':item.status==='却下'?'rejected':''}">${escapeHtml(item.status)}</span>
                       ${item.status==='確認待ち'?`
                         <button class="secondary-button" data-action="request-status" data-id="${item.id}" data-status="対応済み">確認</button>
                         <button class="danger-button" data-action="request-status" data-id="${item.id}" data-status="却下">却下</button>
@@ -1025,12 +1025,12 @@ function renderAdmin() {
             <div class="panel-head">
               <div>
                 <div class="panel-title">落とし物報告</div>
-                <div class="panel-note">確認待ち ${data.requests.filter(item => item.kind === 'lost_found' && item.status === '確認待ち').length}件</div>
+                <div class="panel-note">確認待ち ${data.requests.filter(item => item.kind === 'lost_found' && item.dbStatus === 'pending').length}件</div>
               </div>
             </div>
             <div class="request-list">
-              ${data.requests.filter(item => item.kind === 'lost_found').length ? 
-                data.requests.filter(item => item.kind === 'lost_found').map(item => `
+              ${data.requests.filter(item => item.kind === 'lost_found' && item.dbStatus === 'pending').length ?
+                data.requests.filter(item => item.kind === 'lost_found' && item.dbStatus === 'pending').map(item => `
                   <div class="request-row">
                     <div>
                       <div class="request-title">${escapeHtml(item.title)}</div>
@@ -1040,10 +1040,7 @@ function renderAdmin() {
                       </div>
                     </div>
                     <div class="inline-actions">
-                      ${item.status==='確認待ち'
-                        ? `<button class="secondary-button" data-action="lost-delete" data-id="${item.id}">確認</button>`
-                        : `<span class="request-state ${item.status==='対応済み'?'approved':item.status==='却下'?'rejected':''}">${escapeHtml(item.status)}</span>
-                           <button class="danger-button" data-action="lost-delete" data-id="${item.id}">削除</button>`}
+                      <button class="secondary-button" data-action="request-status" data-id="${item.id}" data-status="対応済み">対応済みにする</button>
                     </div>
                   </div>
                 `).join('') : '<div class="empty-state">新しい落とし物報告はありません。</div>'
@@ -1275,6 +1272,11 @@ function renderAdmin() {
     let historyState = { tab: 'notice', announcements: [], schedules: [], editing: null };
     const HISTORY_SCHEDULE_COLUMNS = 'id, title, content, starts_at, ends_at, location, starts_time_set';
     const historyDateLabel = key => new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date(`${key}T12:00:00`));
+    function safeHistoryDate(value) {
+      if (!value) return '日付不明';
+      try { return dateLabel(japanDateKey(value)); }
+      catch { return '日付不明'; }
+    }
     const clipText = (value, max) => { const chars = Array.from(String(value ?? '').replace(/\s+/g, ' ').trim()); return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join(''); };
     function groupByDate(items, getKey) {
       const groups = new Map();
@@ -1287,7 +1289,8 @@ function renderAdmin() {
     }
     function historyRow(kind, item, sub) {
       const id = escapeHtml(item.id);
-      return `<div class="history-row"><div class="history-main"><div class="history-title">${escapeHtml(item.title)}</div><div class="history-sub">${escapeHtml(sub)}</div></div><div class="history-actions">${kind === 'notice' && !(item.recipient_ids && item.recipient_ids.length) ? lineShareButton(item.title, true) : ''}<button class="secondary-button" type="button" data-action="history-edit" data-kind="${kind}" data-id="${id}">編集</button><button class="danger-button" type="button" data-action="history-delete" data-kind="${kind}" data-id="${id}">削除</button></div></div>`;
+      const actions = kind === 'report' ? '' : `<div class="history-actions">${kind === 'notice' && !(item.recipient_ids && item.recipient_ids.length) ? lineShareButton(item.title, true) : ''}<button class="secondary-button" type="button" data-action="history-edit" data-kind="${kind}" data-id="${id}">編集</button><button class="danger-button" type="button" data-action="history-delete" data-kind="${kind}" data-id="${id}">削除</button></div>`;
+      return `<div class="history-row"><div class="history-main"><div class="history-title">${escapeHtml(item.title)}</div><div class="history-sub">${escapeHtml(sub)}</div></div>${actions}</div>`;
     }
     function renderHistory() {
       if (!modalBackdrop.classList.contains('open')) return;
@@ -1306,15 +1309,21 @@ function renderAdmin() {
         return;
       }
       const isNotice = state.tab === 'notice';
-      const tabs = `<div class="history-tabs"><button class="${isNotice ? 'primary-button' : 'secondary-button'}" type="button" data-action="history-tab" data-tab="notice">全体連絡</button><button class="${isNotice ? 'secondary-button' : 'primary-button'}" type="button" data-action="history-tab" data-tab="schedule">練習予定</button></div>`;
+      const isSchedule = state.tab === 'schedule';
+      const archivedReports = data.requests.filter(item => item.kind !== 'absence' && item.dbStatus !== 'pending');
+      const tabs = `<div class="history-tabs"><button class="${isNotice ? 'primary-button' : 'secondary-button'}" type="button" data-action="history-tab" data-tab="notice">全体連絡</button><button class="${isSchedule ? 'primary-button' : 'secondary-button'}" type="button" data-action="history-tab" data-tab="schedule">練習予定</button><button class="${!isNotice && !isSchedule ? 'primary-button' : 'secondary-button'}" type="button" data-action="history-tab" data-tab="report">申請・報告</button></div>`;
       const groups = isNotice
         ? groupByDate(state.announcements, item => japanDateKey(item.created_at))
-        : groupByDate(state.schedules, item => japanDateKey(item.starts_at));
+        : isSchedule
+          ? groupByDate(state.schedules, item => japanDateKey(item.starts_at))
+          : groupByDate(archivedReports, item => item.date);
       const list = groups.length
         ? groups.map(([key, items]) => `<div class="history-date">${escapeHtml(historyDateLabel(key))}</div>${items.map(item => isNotice
             ? historyRow('notice', item, (item.recipient_ids && item.recipient_ids.length ? '🔒 個人あて：' + (item.recipient_ids.map(id => data.members.find(m => m.id === id)?.name).filter(Boolean).join('、') || '指定の部員') + ' ／ ' : '') + clipText(item.body, 60))
-            : historyRow('schedule', item, [timeRangeLabel(item.starts_time_set === false ? '' : toJapanTime(item.starts_at), item.ends_at ? toJapanTime(item.ends_at) : ''), item.location].filter(Boolean).join(' · '))).join('')}`).join('')
-        : `<div class="empty-state">${isNotice ? '全体連絡' : '練習予定'}の履歴はありません。</div>`;
+            : isSchedule
+              ? historyRow('schedule', item, [timeRangeLabel(item.starts_time_set === false ? '' : toJapanTime(item.starts_at), item.ends_at ? toJapanTime(item.ends_at) : ''), item.location].filter(Boolean).join(' · '))
+              : historyRow('report', item, `申請日 ${safeHistoryDate(item.date)} · ${item.status} · 対応日 ${safeHistoryDate(item.updatedAt || item.createdAt)}`)).join('')}`).join('')
+        : `<div class="empty-state">${isNotice ? '全体連絡' : isSchedule ? '練習予定' : '申請・報告'}の履歴はありません。</div>`;
       openModal('履歴', `${tabs}${list}`);
       modal.scrollTop = scrollTop;
     }
@@ -2601,7 +2610,7 @@ function renderAdmin() {
       if (target.dataset.action === 'enable-push') { enablePush().catch(showDatabaseError); return; }
       if (target.dataset.action === 'disable-push') { disablePush().catch(showDatabaseError); return; }
       if (target.dataset.action === 'open-history') { openHistory().catch(showDatabaseError); return; }
-      if (target.dataset.action === 'history-tab') { historyState.tab = target.dataset.tab === 'schedule' ? 'schedule' : 'notice'; renderHistory(); return; }
+      if (target.dataset.action === 'history-tab') { historyState.tab = ['schedule', 'report'].includes(target.dataset.tab) ? target.dataset.tab : 'notice'; renderHistory(); return; }
       if (target.dataset.action === 'history-edit') {
         const editKind = target.dataset.kind, editId = target.dataset.id;
         (async () => {
@@ -3647,7 +3656,7 @@ function renderAdmin() {
       addEvent(14, '16:00', '18:00', '全体合奏', '音楽室', '演奏会プログラムの通し練習です。');
       addEvent(-2, '16:00', '17:30', '基礎合奏', '音楽室', 'ロングトーンとスケール練習。');
       addEvent(-5, '16:00', '17:30', '弦分奏', '第1音楽室', 'ボウイングの確認をしました。');
-      const report = (kind, who, title, reason, offset, arrival = null) => db.reports.push({ id: nid('rep'), school_id: S, reporter_id: who, kind, report_date: shiftDay(offset), title, reason, arrival_at: arrival, photo_url: null, status: 'pending', created_at: ago(-offset + 0.02 * seq) });
+      const report = (kind, who, title, reason, offset, arrival = null) => { const createdAt = ago(-offset + 0.02 * seq); db.reports.push({ id: nid('rep'), school_id: S, reporter_id: who, kind, report_date: shiftDay(offset), title, reason, arrival_at: arrival, photo_url: null, status: 'pending', created_at: createdAt, updated_at: createdAt }); };
       report('absence', 'm-sasaki', '練習を欠席します', '体調不良', 0);
       report('absence', 'm-yamaguchi', '練習に遅刻します', 'ほかの用事', 0, '17:00:00');
       report('absence', 'm-morita', '練習を欠席します', '通院', 1);
@@ -3769,7 +3778,7 @@ function renderAdmin() {
               out.push(copy(row));
             }
           } else if (this.op === 'update') {
-            rows.filter(match).forEach(row => { Object.assign(row, this.payload); out.push(copy(row)); });
+            rows.filter(match).forEach(row => { Object.assign(row, this.payload); if (this.table === 'reports') row.updated_at = new Date().toISOString(); out.push(copy(row)); });
           } else {
             for (let index = rows.length - 1; index >= 0; index--) {
               if (!match(rows[index])) continue;
