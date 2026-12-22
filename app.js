@@ -207,7 +207,65 @@
     }
     const reportKindLabel = kind => ({ absence: '遅刻・欠席', purchase_repair: '購入・修理', lost_found: '落とし物' }[kind] || kind);
     const reportStatusLabel = status => ({ pending: '確認待ち', approved: '確認済み', rejected: '却下', resolved: '対応済み' }[status] || status);
-    const formatPart = part => String(part || '').split(/[,、，／]|\s\/\s/).map(value => value.trim()).filter(Boolean).join(' / ');
+    const partCategories = [
+      { name: '木管楽器', parts: [
+        ['Picc', 'ピッコロ', 'piccolo'], ['Fl', 'フルート', 'flute'], ['Ob', 'オーボエ', 'oboe'],
+        ['EH', 'イングリッシュホルン', 'english horn', 'cor anglais'], ['Fg', 'バスーン / ファゴット', 'バスーン', 'ファゴット', 'bassoon', 'fagott', 'basson'],
+        ['Cl', 'クラリネット', 'clarinet'], ['B.Cl', 'バスクラリネット', 'bass clarinet', 'bass clar'],
+        ['A.Sax', 'アルトサックス', 'alto sax', 'alto saxophone'], ['T.Sax', 'テナーサックス', 'tenor sax', 'tenor saxophone'],
+        ['B.Sax', 'バリトンサックス', 'baritone sax', 'baritone saxophone'], ['S.Sax', 'ソプラノサックス', 'soprano sax', 'soprano saxophone']
+      ] },
+      { name: '金管楽器', parts: [
+        ['Tp', 'トランペット', 'trumpet'], ['Cor', 'コルネット', 'cornet'], ['Flg', 'フリューゲルホルン', 'flugelhorn', 'flugel horn'],
+        ['Hr', 'ホルン', 'french horn', 'horn'], ['Tb', 'トロンボーン', 'trombone'], ['B.Tb', 'バストロンボーン', 'bass trombone'],
+        ['Euph', 'ユーフォニアム', 'euphonium'], ['Tub', 'チューバ', 'tuba']
+      ] },
+      { name: '弦楽器', parts: [
+        ['Vn', 'ヴァイオリン', 'バイオリン', 'violin'], ['Va', 'ヴィオラ', 'ビオラ', 'viola'], ['Vc', 'チェロ', 'cello'],
+        ['Cb', 'コントラバス / ストリングベース', 'コントラバス', 'ストリングベース', 'double bass', 'contrabass', 'string bass'],
+        ['Hp', 'ハープ', 'harp'], ['A.Gt', 'アコースティックギター', 'acoustic guitar'], ['C.Gt', 'クラシックギター', 'classical guitar'],
+        ['Mand', 'マンドリン', 'mandolin'], ['Uk', 'ウクレレ', 'ukulele'], ['E.Gt', 'エレキギター', 'electric guitar', 'e-guitar'],
+        ['E.Ba', 'エレキベース', 'electric bass', 'bass guitar', 'e-bass']
+      ] },
+      { name: '打楽器', parts: [
+        ['Perc', 'パーカッション', 'percussion'], ['Timp', 'ティンパニ', 'timpani'], ['Dr', 'ドラム', 'drum', 'drums']
+      ] },
+      { name: '鍵盤楽器', parts: [
+        ['Pf', 'ピアノ', 'piano'], ['Key', 'キーボード / シンセサイザー', 'キーボード', 'シンセサイザー', 'keyboard', 'synthesizer', 'synth'],
+        ['Org', 'オルガン', 'organ'], ['Cel', 'チェレスタ', 'celesta']
+      ] },
+      { name: '声楽', parts: [
+        ['Sop', 'ソプラノ', 'soprano'], ['Alt', 'アルト', 'alto'], ['Ten', 'テナー', 'tenor'], ['Bas', 'バス', 'bass', 'bass voice'], ['Bar', 'バリトン', 'baritone']
+      ] }
+    ];
+    const partLookupKey = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[\s.．]/g, '');
+    const partAliases = new Map(partCategories.flatMap(category => category.parts.flatMap(([abbr, ...names]) =>
+      [abbr, ...names].map(name => [partLookupKey(name), abbr])
+    )));
+    const normalizePartName = part => {
+      const value = String(part || '').trim();
+      return partAliases.get(partLookupKey(value)) || value;
+    };
+    const getPartAbbr = normalizePartName;
+    const splitPartValues = part => String(part || '').split(/\s*[,、，／]\s*|\s\/\s/).map(value => value.trim()).filter(Boolean);
+    const formatPart = part => [...new Set(splitPartValues(part).map(normalizePartName).filter(Boolean))].join(' / ');
+    function partControlMarkup(id, label, value = '', options = {}) {
+      const name = options.name || id;
+      const normalizedValue = normalizePartName(value);
+      const knownPart = partAliases.has(partLookupKey(value));
+      const isOther = Boolean(value) && !knownPart;
+      const selectValue = isOther ? '__other__' : normalizedValue;
+      const selectOptions = partCategories.map(category => `<optgroup label="${category.name}">${category.parts.map(([abbr, japanese]) => `<option value="${escapeHtml(abbr)}" ${selectValue === abbr ? 'selected' : ''}>${escapeHtml(japanese)} (${escapeHtml(abbr)})</option>`).join('')}</optgroup>`).join('');
+      const maxLength = options.maxLength || 80;
+      return `<div class="field"><label for="${escapeHtml(id)}">${escapeHtml(label)}</label><select id="${escapeHtml(id)}" name="${escapeHtml(name)}" data-part-select ${options.required ? 'required' : ''}><option value="" ${!selectValue ? 'selected' : ''}>パートを選択</option>${selectOptions}<optgroup label="その他"><option value="__other__" ${isOther ? 'selected' : ''}>その他</option></optgroup></select></div><div class="field" data-part-other-field="${escapeHtml(id)}" ${isOther ? '' : 'hidden'}><label for="${escapeHtml(id)}Other">パートを入力</label><input id="${escapeHtml(id)}Other" name="${escapeHtml(name)}Other" data-part-other maxlength="${maxLength}" autocomplete="off" placeholder="例：指揮、マネージャー、PA" value="${isOther ? escapeHtml(value) : ''}" ${isOther ? 'required' : ''}></div>`;
+    }
+    function readPartControl(id) {
+      const select = document.getElementById(id);
+      if (!select || !select.value) return '';
+      if (select.value === '__other__') return String(document.getElementById(`${id}Other`)?.value || '').trim();
+      return normalizePartName(select.value);
+    }
+    const combinePartControls = (...ids) => ids.map(readPartControl).filter(Boolean).join(' / ');
     function currentGrade(grade, gradeAsOf) {
       if (!grade || !gradeAsOf) return null;
       const schoolYear = value => {
@@ -504,7 +562,7 @@
         const existingProfile = Boolean(onboardingProfile);
         const showMemberDetails = existingProfile && !onboardingProfile.is_admin;
         const groupFields = existingProfile ? '' : `<fieldset class="field full" style="border:0;padding:0;margin:0"><legend class="field" style="margin-bottom:7px">登録方法</legend><div class="auth-mode-options"><label class="auth-mode-option"><input type="radio" name="onboardingMode" value="create" checked required><span>部活・団体を新しく登録する（管理者アカウント）</span></label><label class="auth-mode-option"><input type="radio" name="onboardingMode" value="join" required><span>既存の部活に参加する（一般部員アカウント）</span></label></div></fieldset><div class="field full" id="onboardingCreateFields"><label for="onboardingSchoolName">学校名</label><input id="onboardingSchoolName" name="schoolName" autocomplete="organization" placeholder="例：青葉高校" required></div><div class="field full" id="onboardingClubFields"><label for="onboardingClubName">部活・団体名</label><input id="onboardingClubName" name="clubName" placeholder="例：吹奏楽部" required></div><div class="field full" id="onboardingJoinFields" hidden><label for="onboardingInviteCode">招待コード</label><input id="onboardingInviteCode" name="inviteCode" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" autocomplete="off" placeholder="12桁のコード" disabled></div>`;
-        const memberFields = `<div class="field full" id="onboardingMemberFields" ${showMemberDetails ? '' : 'hidden'}><div class="field"><label for="onboardingName">ニックネーム・氏名</label><input id="onboardingName" name="fullName" autocomplete="name" maxlength="120" ${showMemberDetails ? 'required' : 'disabled'}></div><div class="field"><label for="onboardingGrade">現在の学年</label><select id="onboardingGrade" name="grade" ${showMemberDetails ? 'required' : 'disabled'}><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="onboardingPart">パート（任意）</label><input id="onboardingPart" name="part" autocomplete="off" placeholder="例：Alto Sax" ${showMemberDetails ? '' : 'disabled'}></div></div>`;
+        const memberFields = `<div class="field full" id="onboardingMemberFields" ${showMemberDetails ? '' : 'hidden'}><div class="field"><label for="onboardingName">ニックネーム・氏名</label><input id="onboardingName" name="fullName" autocomplete="name" maxlength="120" ${showMemberDetails ? 'required' : 'disabled'}></div><div class="field"><label for="onboardingGrade">現在の学年</label><select id="onboardingGrade" name="grade" ${showMemberDetails ? 'required' : 'disabled'}><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div>${partControlMarkup('onboardingPart', 'パート（任意）', '', { name: 'part' })}</div>`;
         document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>初期設定</h1><p class="auth-message">${existingProfile ? 'プロフィールを完成させてください。' : '認証が完了しました。プロフィールと所属団体を設定してください。'}</p><form id="completeOnboardingForm" class="field-grid">${groupFields}${memberFields}<div class="field full"><button class="primary-button" type="submit">保存してホームへ</button><button type="button" class="secondary-button" data-auth-action="sign-out">ログアウト</button></div></form><div class="auth-error" id="authError"></div></section>`;
         updateA2hsBanner();
         return;
@@ -514,7 +572,7 @@
       const message = authMessage || (signedIn ? '所属団体のデータを読み込んでいます。' : registering ? signupType === 'create' ? '団体と管理者アカウントを作成します。' : '招待コードを使って既存の団体に参加します。' : 'メールアドレスとパスワードでログインしてください。');
       const registrationOptions = `<fieldset class="field full" style="border:0;padding:0;margin:0"><legend class="field" style="margin-bottom:7px">登録方法</legend><div class="auth-mode-options"><label class="auth-mode-option"><input type="radio" name="registrationMode" value="create" ${signupType === 'create' ? 'checked' : ''} required><span>部活・団体を新しく登録する（管理者アカウント）</span></label><label class="auth-mode-option"><input type="radio" name="registrationMode" value="join" ${signupType === 'join' ? 'checked' : ''} required><span>既存の部活に参加する（一般部員アカウント）</span></label></div></fieldset>`;
       const organizationFields = '<div class="field full"><label for="authSchoolName">学校名</label><input id="authSchoolName" name="schoolName" autocomplete="organization" placeholder="例：青葉高校" required></div><div class="field full"><label for="authClubName">部活・団体名</label><input id="authClubName" name="clubName" placeholder="例：吹奏楽部" required></div>';
-      const memberFields = '<div class="field"><label for="authGrade">現在の学年</label><select id="authGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div><div class="field"><label for="authPartPrimary">メインパート</label><input id="authPartPrimary" name="partPrimary" autocomplete="off" placeholder="例：Alto Sax" required></div><div class="field"><label for="authPartSecondary">サブパート（任意）</label><input id="authPartSecondary" name="partSecondary" autocomplete="off" placeholder="例：Piano"></div><div class="field full"><label for="authInviteCode">招待コード</label><input id="authInviteCode" name="inviteCode" autocomplete="off" autocapitalize="characters" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" placeholder="12桁のコード" required></div><div class="field full"><label for="authFullName">氏名</label><input id="authFullName" name="fullName" autocomplete="name" required></div>';
+      const memberFields = `<div class="field"><label for="authGrade">現在の学年</label><select id="authGrade" name="grade" required><option value="">学年を選択</option><option value="1">1年生</option><option value="2">2年生</option><option value="3">3年生</option></select></div>${partControlMarkup('authPartPrimary', 'メインパート', '', { name: 'partPrimary', required: true })}${partControlMarkup('authPartSecondary', 'サブパート（任意）', '', { name: 'partSecondary' })}<div class="field full"><label for="authInviteCode">招待コード</label><input id="authInviteCode" name="inviteCode" autocomplete="off" autocapitalize="characters" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" placeholder="12桁のコード" required></div><div class="field full"><label for="authFullName">氏名</label><input id="authFullName" name="fullName" autocomplete="name" required></div>`;
       const signupFields = registering ? `${registrationOptions}${signupType === 'create' ? organizationFields : memberFields}` : '';
       if (!signedIn && pendingOtpEmail) {
         document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>メールで認証</h1><p class="auth-message">${escapeHtml(pendingOtpEmail)} に認証コードを送信しました。メール内のリンクでも認証できます。</p><form id="otpForm" class="field-grid"><div class="field full"><label for="authOtp">認証コード</label><input id="authOtp" name="token" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div><div class="field full"><button class="primary-button" type="submit">認証して続ける</button></div></form><button type="button" class="secondary-button" data-auth-action="email-otp">認証メールを再送信</button><button type="button" class="secondary-button" data-auth-action="cancel-confirmation">ログイン画面に戻る</button><div class="auth-error" id="authError"></div></section>`;
@@ -1253,7 +1311,7 @@ function renderAdmin() {
         const out = loans.reduce((sum, loan) => sum + loan.quantity, 0);
         const free = item.total_count - out;
         const percent = item.total_count ? Math.round(out / item.total_count * 100) : 0;
-        const loanRows = loans.map(loan => `<div class="equip-loan"><div class="person-info"><div class="person-name">${escapeHtml(memberName(loan.borrower_id))} · ${loan.quantity}個</div><div class="person-detail">${escapeHtml(loan.borrower_part || 'パート未入力')} · ${escapeHtml(dateLabel(japanDateKey(loan.borrowed_at)))}</div></div>${loan.borrower_id === data.userId || data.isAdmin ? `<button class="secondary-button" data-action="equip-return" data-loan-id="${escapeHtml(loan.id)}">返却</button>` : ''}</div>`).join('');
+        const loanRows = loans.map(loan => `<div class="equip-loan"><div class="person-info"><div class="person-name">${escapeHtml(memberName(loan.borrower_id))} · ${loan.quantity}個</div><div class="person-detail">${escapeHtml(formatPart(loan.borrower_part) || 'パート未入力')} · ${escapeHtml(dateLabel(japanDateKey(loan.borrowed_at)))}</div></div>${loan.borrower_id === data.userId || data.isAdmin ? `<button class="secondary-button" data-action="equip-return" data-loan-id="${escapeHtml(loan.id)}">返却</button>` : ''}</div>`).join('');
         return `<section class="panel equip-card"><div class="panel-head"><div><div class="panel-title">${escapeHtml(item.name)}</div><div class="panel-note">空き ${free} / 全${item.total_count}個</div></div></div><div class="panel-body"><div class="equip-bar"><span style="width:${percent}%"></span></div>${loanRows || '<div class="panel-note">貸出中はありません。</div>'}<div class="equip-actions"><button class="primary-button" data-action="equip-borrow" data-item-id="${escapeHtml(item.id)}" ${free < 1 ? 'disabled' : ''}>借りる</button>${data.isAdmin ? `<button class="secondary-button" data-action="equip-edit" data-item-id="${escapeHtml(item.id)}">編集</button>` : ''}</div></div></section>`;
       }).join('');
       content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">EQUIPMENT</div><h1>備品貸出</h1><div class="subheading">部の備品を、誰がいくつ借りているか一目でわかります。</div></div>${data.isAdmin ? '<button class="primary-button" data-action="equip-add">＋　備品を追加</button>' : ''}</div><div class="equip-grid">${cards || `<div class="empty-state">${data.isAdmin ? '備品がまだありません。「＋ 備品を追加」から、備品名と持っている個数を登録してください。' : '備品はまだ登録されていません。'}</div>`}</div>`;
@@ -1863,8 +1921,8 @@ function renderAdmin() {
     document.addEventListener('scroll', positionCoachmark, true);
     function openOwnProfileEditor() {
       const member = data.members.find(item => item.id === data.userId);
-      const [primaryPart = '', secondaryPart = ''] = (member?.part || '').split(' / ');
-      openModal('マイページを編集', `<form id="ownProfileForm" class="field-grid"><div class="field full"><label for="ownProfileName">氏名</label><input id="ownProfileName" required maxlength="80" value="${escapeHtml(data.userName)}"></div><div class="field"><label for="ownProfilePartPrimary">メインパート</label><input id="ownProfilePartPrimary" maxlength="80" value="${escapeHtml(primaryPart)}" placeholder="例：ヴァイオリン"></div><div class="field"><label for="ownProfilePartSecondary">サブパート（任意）</label><input id="ownProfilePartSecondary" maxlength="80" value="${escapeHtml(secondaryPart)}" placeholder="例：ピアノ"></div><div class="field full"><label for="ownProfileGrade">現在の学年</label><select id="ownProfileGrade"><option value="">未設定</option><option value="1" ${member?.grade === 1 ? 'selected' : ''}>1年生</option><option value="2" ${member?.grade === 2 ? 'selected' : ''}>2年生</option><option value="3" ${member?.grade === 3 ? 'selected' : ''}>3年生</option></select></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">変更を保存</button></div></div></form>`);
+      const [primaryPart = '', secondaryPart = ''] = splitPartValues(member?.part || '');
+      openModal('マイページを編集', `<form id="ownProfileForm" class="field-grid"><div class="field full"><label for="ownProfileName">氏名</label><input id="ownProfileName" required maxlength="80" value="${escapeHtml(data.userName)}"></div>${partControlMarkup('ownProfilePartPrimary', 'メインパート', primaryPart)}${partControlMarkup('ownProfilePartSecondary', 'サブパート（任意）', secondaryPart)}<div class="field full"><label for="ownProfileGrade">現在の学年</label><select id="ownProfileGrade"><option value="">未設定</option><option value="1" ${member?.grade === 1 ? 'selected' : ''}>1年生</option><option value="2" ${member?.grade === 2 ? 'selected' : ''}>2年生</option><option value="3" ${member?.grade === 3 ? 'selected' : ''}>3年生</option></select></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">変更を保存</button></div></div></form>`);
     }
     const accountDeletionReasons = [
       ['missing_features', '必要な機能が足りなかった'],
@@ -1893,7 +1951,7 @@ function renderAdmin() {
     function openEquipmentBorrow(item) {
       const free = equipmentFree(item);
       const defaultPart = ((data.groups || []).find(group => group.id === data.schoolId)?.part || '').split(' / ')[0];
-      openModal(`${escapeHtml(item.name)}を借りる`, `<form id="equipBorrowForm" data-id="${escapeHtml(item.id)}" data-name="${escapeHtml(item.name)}" class="field-grid"><div class="field"><label for="equipQty">借りる個数（最大${free}個）</label><input id="equipQty" type="number" inputmode="numeric" min="1" max="${free}" required value="1"></div><div class="field"><label for="equipPart">パート</label><input id="equipPart" required maxlength="40" autocomplete="off" value="${escapeHtml(defaultPart)}" placeholder="例：トランペット"></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">借りる</button></div></div></form>`);
+      openModal(`${escapeHtml(item.name)}を借りる`, `<form id="equipBorrowForm" data-id="${escapeHtml(item.id)}" data-name="${escapeHtml(item.name)}" class="field-grid"><div class="field"><label for="equipQty">借りる個数（最大${free}個）</label><input id="equipQty" type="number" inputmode="numeric" min="1" max="${free}" required value="1"></div>${partControlMarkup('equipPart', 'パート', defaultPart, { required: true, maxLength: 40 })}<div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">借りる</button></div></div></form>`);
     }
     function openGroupSwitcher() {
       const options = (data.groups || []).map(group => `<button type="button" class="group-picker-item ${group.id===data.schoolId?'active':''}" data-action="switch-group" data-school-id="${escapeHtml(group.id)}"><span class="club-avatar">${escapeHtml(initials(group.schoolName))}</span><span><strong>${escapeHtml(group.clubName)}</strong><br><span class="panel-note">${escapeHtml(group.schoolName)} · ${group.isAdmin?'管理者':'部員'}</span></span></button>`).join('');
@@ -2250,7 +2308,8 @@ function renderAdmin() {
       openModal(editing?'曲を編集':'ライブラリに曲を追加', `<form id="songForm" class="field-grid"><div class="field full"><label for="songTitle">曲名</label><input id="songTitle" required value="${escapeHtml(song?.title||'')}" placeholder="例：宝島"></div><div class="field full"><label for="songByline">作曲・編曲者</label><input id="songByline" required value="${escapeHtml(song?.byline||'')}" placeholder="作曲者 / 編曲者"></div><div class="field full"><label for="songSort">並び替え用の読み（ローマ字）</label><input id="songSort" value="${escapeHtml(song?.sortKey||'')}" placeholder="例：Takarajima"></div><div class="field full"><label for="songDrive">Google Driveの楽譜URL</label><input id="songDrive" type="url" value="${escapeHtml(song?.drive||'')}" placeholder="https://drive.google.com/..."></div><div class="field full"><label for="songYoutube">YouTube参考音源URL</label><input id="songYoutube" type="url" value="${escapeHtml(song?.youtube||'')}" placeholder="https://www.youtube.com/..."></div><div class="field full"><label>音源ファイルのアップロード</label><div class="panel-note" style="margin-top:6px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;">サーバー強化中のため現在準備中です（リンク共有をご利用ください）</div></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">保存</button></div></div></form>`);
     }
     function openMemberModal(member) {
-      openModal('部員情報を編集', `<form id="memberForm" data-id="${escapeHtml(member.id)}" class="field-grid"><div class="field full"><label for="memberName">氏名</label><input id="memberName" required value="${escapeHtml(member.name)}"></div><div class="field"><label for="memberGrade">現在の学年</label><select id="memberGrade"><option value="" ${member.grade ? '' : 'selected'}>未設定</option><option value="1" ${member.grade===1?'selected':''}>1年生</option><option value="2" ${member.grade===2?'selected':''}>2年生</option><option value="3" ${member.grade===3?'selected':''}>3年生</option></select></div><div class="field"><label for="memberPart">パート</label><input id="memberPart" value="${escapeHtml(member.part||'')}" placeholder="例：Alto Sax / Piano"></div><div class="field full"><div class="panel-note">学年を変更すると、今日を新しい進級基準日にします。</div><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">変更を保存</button></div></div></form>`);
+      const [primaryPart = '', secondaryPart = ''] = splitPartValues(member.part || '');
+      openModal('部員情報を編集', `<form id="memberForm" data-id="${escapeHtml(member.id)}" class="field-grid"><div class="field full"><label for="memberName">氏名</label><input id="memberName" required value="${escapeHtml(member.name)}"></div><div class="field"><label for="memberGrade">現在の学年</label><select id="memberGrade"><option value="" ${member.grade ? '' : 'selected'}>未設定</option><option value="1" ${member.grade===1?'selected':''}>1年生</option><option value="2" ${member.grade===2?'selected':''}>2年生</option><option value="3" ${member.grade===3?'selected':''}>3年生</option></select></div>${partControlMarkup('memberPartPrimary', 'メインパート', primaryPart)}${partControlMarkup('memberPartSecondary', 'サブパート（任意）', secondaryPart)}<div class="field full"><div class="panel-note">学年を変更すると、今日を新しい進級基準日にします。</div><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">変更を保存</button></div></div></form>`);
     }
     async function manageMember(payload) {
       const { data: result, error } = await supabaseClient.functions.invoke('manage-member', { body: { schoolId: data.schoolId, ...payload } });
@@ -2881,6 +2940,13 @@ function renderAdmin() {
       if (event.target.closest?.('#eventForm')) queueNewEventDraftSave();
     });
     document.addEventListener('change', event => {
+      if (event.target.matches?.('[data-part-select]')) {
+        const field = document.querySelector(`[data-part-other-field="${event.target.id}"]`);
+        const input = field?.querySelector('[data-part-other]');
+        const isOther = event.target.value === '__other__';
+        if (field) field.hidden = !isOther;
+        if (input) input.required = isOther;
+      }
       if (event.target.closest?.('#eventForm')) queueNewEventDraftSave();
       if (event.target.dataset.action === 'metro-flash') { tunerState.flash = event.target.checked; return; }
       if (event.target.dataset.action === 'metro-vibrate') { tunerState.vibrate = event.target.checked; return; }
@@ -2953,7 +3019,7 @@ function renderAdmin() {
         const fullName = String(values.get('fullName') || '').trim();
         const gradeValue = values.get('grade');
         const grade = gradeValue ? Number(gradeValue) : null;
-        const part = String(values.get('part') || '').trim();
+        const part = readPartControl('onboardingPart');
         const registrationMode = onboardingProfile ? 'complete' : String(values.get('onboardingMode') || '');
         const needsMemberDetails = registrationMode === 'join' || (registrationMode === 'complete' && !onboardingProfile.is_admin);
         submitButton.disabled = true;
@@ -2993,10 +3059,7 @@ function renderAdmin() {
       if (form.id === 'ownProfileForm') {
         try {
           const fullName = document.getElementById('ownProfileName').value.trim();
-          const part = [
-            document.getElementById('ownProfilePartPrimary').value.trim(),
-            document.getElementById('ownProfilePartSecondary').value.trim()
-          ].filter(Boolean).join(' / ');
+          const part = combinePartControls('ownProfilePartPrimary', 'ownProfilePartSecondary');
           const gradeValue = document.getElementById('ownProfileGrade').value;
           if (!fullName) throw new Error('氏名を入力してください。');
           const { data: result, error } = await supabaseClient.functions.invoke('manage-member', {
@@ -3112,7 +3175,7 @@ function renderAdmin() {
       if (form.id === 'equipBorrowForm') {
         try {
           const quantity = Number.parseInt(document.getElementById('equipQty').value, 10);
-          const part = document.getElementById('equipPart').value.trim();
+          const part = readPartControl('equipPart');
           if (!Number.isInteger(quantity) || quantity < 1) throw new Error('個数を入力してください。');
           if (!part) throw new Error('パートを入力してください。');
           const { error } = await supabaseClient.rpc('borrow_equipment_item', { p_item_id: form.dataset.id, p_quantity: quantity, p_part: part });
@@ -3145,8 +3208,8 @@ function renderAdmin() {
             } else if (registrationMode === 'join') {
               metadata.full_name = String(values.get('fullName') || '').trim();
               if (!metadata.full_name) throw new Error('氏名を入力してください。');
-              const partPrimary = String(values.get('partPrimary') || '').trim();
-              const partSecondary = String(values.get('partSecondary') || '').trim();
+              const partPrimary = readPartControl('authPartPrimary');
+              const partSecondary = readPartControl('authPartSecondary');
               metadata.grade = String(values.get('grade') || '');
               metadata.part = [partPrimary, partSecondary].filter(Boolean).join(' / ');
               metadata.invite_code = String(values.get('inviteCode') || '').trim().toUpperCase();
@@ -3189,7 +3252,7 @@ function renderAdmin() {
         }
         if(form.id==='memberForm') {
           const gradeValue=document.getElementById('memberGrade').value;
-          await manageMember({action:'update',targetUserId:form.dataset.id,fullName:document.getElementById('memberName').value.trim(),part:document.getElementById('memberPart').value.trim(),grade:gradeValue===''?null:Number(gradeValue)});
+          await manageMember({action:'update',targetUserId:form.dataset.id,fullName:document.getElementById('memberName').value.trim(),part:combinePartControls('memberPartPrimary','memberPartSecondary'),grade:gradeValue===''?null:Number(gradeValue)});
           closeModal(); showToast('部員情報を更新しました'); return;
         }
         if(form.id==='absenceForm') {
