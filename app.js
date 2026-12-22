@@ -221,7 +221,8 @@
         ['Euph', 'ユーフォニアム', 'euphonium'], ['Tub', 'チューバ', 'tuba']
       ] },
       { name: '弦楽器', parts: [
-        ['Vn', 'ヴァイオリン', 'バイオリン', 'violin'], ['Va', 'ヴィオラ', 'ビオラ', 'viola'], ['Vc', 'チェロ', 'cello'],
+        ['Vn', 'ヴァイオリン', 'バイオリン', 'violin'], ['1stVn', '第1ヴァイオリン', '第1バイオリン', '1st violin', 'first violin'],
+        ['2ndVn', '第2ヴァイオリン', '第2バイオリン', '2nd violin', 'second violin'], ['Va', 'ヴィオラ', 'ビオラ', 'viola'], ['Vc', 'チェロ', 'cello'],
         ['Cb', 'コントラバス / ストリングベース', 'コントラバス', 'ストリングベース', 'double bass', 'contrabass', 'string bass'],
         ['Hp', 'ハープ', 'harp'], ['A.Gt', 'アコースティックギター', 'acoustic guitar'], ['C.Gt', 'クラシックギター', 'classical guitar'],
         ['Mand', 'マンドリン', 'mandolin'], ['Uk', 'ウクレレ', 'ukulele'], ['E.Gt', 'エレキギター', 'electric guitar', 'e-guitar'],
