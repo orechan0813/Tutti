@@ -276,6 +276,57 @@
       return Math.max(1, Math.min(3, Number(grade) + schoolYear(today) - schoolYear(gradeAsOf)));
     }
     const gradeLabel = grade => grade ? `${grade}年生` : '学年未設定';
+    const partOrder = new Map(partCategories.flatMap(category => category.parts.map(([abbr]) => abbr)).map((abbr, index) => [abbr, index]));
+    function parseArrivalTime(value) {
+      const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?$/.exec(String(value ?? '').trim());
+      if (!match) return null;
+      const hours = Number(match[1]), minutes = Number(match[2]);
+      return { seconds: hours * 3600 + minutes * 60 + Number(match[3] || 0), label: `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}` };
+    }
+    function buildTodayAttendance(todayAbsences, now = new Date()) {
+      const latestReports = new Map();
+      [...todayAbsences].sort((left, right) => (Date.parse(right.createdAt) || 0) - (Date.parse(left.createdAt) || 0)).forEach(report => {
+        if (report.reporterId && !latestReports.has(report.reporterId)) latestReports.set(report.reporterId, report);
+      });
+      const nowSeconds = Number.isFinite(now.getTime()) ? now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() : -1;
+      return data.members.map(member => {
+        const report = latestReports.get(member.id);
+        if (!report) return { member, status: 'planned', label: '出席予定', detail: '出欠連絡なし' };
+        const arrival = parseArrivalTime(report.arrivalAt);
+        const isLate = report.isLate || Boolean(report.arrivalAt) || String(report.title || '').includes('遅刻');
+        if (isLate && arrival && nowSeconds > arrival.seconds) {
+          return { member, status: 'present', label: '在席中', detail: `遅刻連絡 · ${arrival.label}到着予定` };
+        }
+        if (isLate) {
+          return { member, status: 'late', label: '遅刻中・未着', detail: arrival ? `到着予定 ${arrival.label}` : '到着時刻不明' };
+        }
+        return { member, status: 'absent', label: '欠席', detail: report.detail || '欠席連絡あり' };
+      }).sort((left, right) => {
+        const leftPart = splitPartValues(left.member.part)[0] || '';
+        const rightPart = splitPartValues(right.member.part)[0] || '';
+        const leftOrder = partOrder.get(normalizePartName(leftPart)) ?? Number.MAX_SAFE_INTEGER;
+        const rightOrder = partOrder.get(normalizePartName(rightPart)) ?? Number.MAX_SAFE_INTEGER;
+        if (leftOrder !== rightOrder) return leftOrder - rightOrder;
+        if (leftOrder === Number.MAX_SAFE_INTEGER && leftPart !== rightPart) return leftPart.localeCompare(rightPart, 'ja');
+        const gradeDifference = (left.member.grade || 4) - (right.member.grade || 4);
+        return gradeDifference || left.member.name.localeCompare(right.member.name, 'ja');
+      });
+    }
+    function renderTodayAttendanceRoster() {
+      const roster = document.getElementById('todayAttendanceRoster');
+      if (!roster) return;
+      const todayKey = dayKey(new Date());
+      const todayAbsences = data.absences.filter(item => item.date === todayKey);
+      const attendance = buildTodayAttendance(todayAbsences);
+      const presentCount = attendance.filter(item => item.status !== 'late' && item.status !== 'absent').length;
+      const count = document.getElementById('todayAttendanceCount');
+      if (count) count.textContent = `${presentCount} / ${data.members.length}人在席中`;
+      roster.innerHTML = attendance.length ? attendance.map(({ member, status, label, detail }) => `<div class="attendance-row"><div class="mini-avatar">${escapeHtml(initials(member.name))}</div><div class="person-info"><div class="person-name">${escapeHtml(member.name)}</div><div class="person-detail">${escapeHtml(member.part || 'パート未設定')} · ${escapeHtml(gradeLabel(member.grade))} · ${escapeHtml(detail)}</div></div><span class="attendance-badge ${status}">${label}</span></div>`).join('') : '<div class="empty-state">部員がいません。</div>';
+    }
+    function openTodayAttendance() {
+      openModal('今日の部員', '<div class="attendance-summary" id="todayAttendanceCount"></div><div class="attendance-roster" id="todayAttendanceRoster"></div>');
+      renderTodayAttendanceRoster();
+    }
     const toJapanTime = value => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value));
     const activeSchoolKey = userId => `tutti.activeSchool.${userId}`;
     const readActiveSchool = userId => { try { return localStorage.getItem(activeSchoolKey(userId)); } catch { return null; } };
@@ -463,7 +514,7 @@
         members: members.map(member => ({ id: member.user_id, name: member.full_name, part: formatPart(member.part), grade: currentGrade(member.grade, member.grade_as_of), role: member.is_admin })),
         events: scheduleRows.map(item => ({ id: item.id, date: japanDateKey(item.starts_at), time: item.starts_time_set === false ? '' : toJapanTime(item.starts_at), endTime: item.ends_at ? toJapanTime(item.ends_at) : '', title: item.title, place: item.location, detail: item.content, items: scheduleItemRows.filter(row => row.schedule_id === item.id).map(row => ({ id: row.id, title: row.title, start: (row.start_time || '').slice(0, 5), end: (row.end_time || '').slice(0, 5) })) })),
         requests: reportsForView.map(item => ({ id: item.id, dbStatus: item.status, type: reportKindLabel(item.kind), kind: item.kind, title: item.title, body: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : ''].filter(Boolean).join(' · '), name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', date: item.report_date, status: reportStatusLabel(item.status), photoPath: item.photo_url, photoUrl: item.photoUrl })),
-        absences: reports.filter(item => item.kind === 'absence').map(item => ({ id: item.id, name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', detail: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : '欠席'].filter(Boolean).join(' · '), date: item.report_date })),
+        absences: reports.filter(item => item.kind === 'absence').map(item => ({ id: item.id, reporterId: item.reporter_id, name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', title: item.title || '', isLate: Boolean(item.arrival_at) || String(item.title || '').includes('遅刻'), arrivalAt: item.arrival_at || null, status: item.status || '', createdAt: item.created_at || '', detail: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : '欠席'].filter(Boolean).join(' · '), date: item.report_date })),
         songs: songRows.map(item => ({ id: item.id, title: item.title, byline: [item.composer, item.arranger && `${item.arranger} 編曲`].filter(Boolean).join(' / '), sortKey: item.sort_reading, drive: item.drive_url, youtube: item.youtube_url, audioKey: item.audio_file_path })),
         notices: announcementRows
           .map(item => ({ id: item.id, title: item.title, body: item.body, date: japanDateKey(item.created_at), mark: '♪', authorId: item.author_id || null, recipientIds: Array.isArray(item.recipient_ids) ? item.recipient_ids : [] }))
@@ -827,11 +878,13 @@
       const todayKey = dayKey(new Date());
       const todayEvents = data.events.filter(event => event.date === todayKey);
       const todayAbsences = data.absences.filter(item => item.date === todayKey);
+      const attendance = buildTodayAttendance(todayAbsences);
+      const presentCount = attendance.filter(item => item.status !== 'late' && item.status !== 'absent').length;
       const loanedCount = data.equipmentLoans.reduce((sum, loan) => sum + loan.quantity, 0);
       content.innerHTML = `
         <div class="welcome-row"><div><div class="eyebrow">${escapeHtml(dateLabel(todayKey))}</div><h1>${japanGreeting()}、${escapeHtml(data.userName)}さん</h1><div class="subheading">${escapeHtml(data.schoolName)} · ${escapeHtml(data.clubName)}</div></div></div>
         <div class="grid stats-grid">
-          <div class="stat-card"><div class="stat-top">今日の部員 <span class="stat-symbol">♧</span></div><div class="stat-number">${Math.max(data.members.length-todayAbsences.length,0)}<span style="font-size:13px;font-weight:500"> / ${data.members.length}</span></div><div class="stat-foot">出席予定</div></div>
+          <button type="button" class="stat-card attendance-stat-card" data-action="show-attendance" aria-label="今日の部員名簿を表示"><div class="stat-top">今日の部員 <span class="stat-symbol">♧</span></div><div class="stat-number"><span id="homeAttendanceCount">${presentCount}</span><span style="font-size:13px;font-weight:500"> / ${data.members.length}</span></div><div class="stat-foot">出席予定を含む・名簿を見る</div></button>
           <div class="stat-card"><div class="stat-top">今日の欠席・遅刻 <span class="stat-symbol" style="background:#fff0e9;color:#b56a4c">◷</span></div><div class="stat-number">${todayAbsences.length}<span style="font-size:13px;font-weight:500"> 名</span></div><div class="stat-foot">事前連絡を含む</div></div>
           <div class="stat-card"><div class="stat-top">貸出中の備品 <span class="stat-symbol" style="background:#fff5da;color:#9a782c">♩</span></div><div class="stat-number">${loanedCount}<span style="font-size:13px;font-weight:500"> 点</span></div><div class="stat-foot">${data.equipmentItems.length}種類の備品</div></div>
           <div class="stat-card"><div class="stat-top">未確認の連絡 <span class="stat-symbol" style="background:#fcece8;color:#b75f4c">✉</span></div><div class="stat-number">${data.requests.filter(item => item.kind !== 'absence' && item.status === '確認待ち').length}<span style="font-size:13px;font-weight:500"> 件</span></div><div class="stat-foot">運営チームが確認します</div></div>
@@ -851,6 +904,14 @@
         </div>${accessStatsPanelMarkup()}`;
       if (canSeeAccessStats()) loadAccessStats().catch(() => {});
     }
+    window.setInterval(() => {
+      if (activePage !== 'home' || !currentSession?.user) return;
+      const todayKey = dayKey(new Date());
+      const attendance = buildTodayAttendance(data.absences.filter(item => item.date === todayKey));
+      const count = document.getElementById('homeAttendanceCount');
+      if (count) count.textContent = String(attendance.filter(item => item.status !== 'late' && item.status !== 'absent').length);
+      renderTodayAttendanceRoster();
+    }, 30000);
     function renderCalendar() {
       const year = calendarDate.getFullYear(), month = calendarDate.getMonth();
       const first = new Date(year, month, 1), start = new Date(year, month, 1-first.getDay());
@@ -2357,6 +2418,7 @@ function renderAdmin() {
         }
         if (coachmark.stage !== 'theme') return;
       }
+      if (target.dataset.action === 'show-attendance') { openTodayAttendance(); return; }
       if (target.dataset.toolView) {
         const previousView = tunerState.view;
         tunerState.view = target.dataset.toolView === 'tuner' ? 'tuner' : 'metronome';
