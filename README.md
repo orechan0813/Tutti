@@ -8,7 +8,8 @@ Vercelには静的サイトとして `index.html` をデプロイします。Sup
 `supabase/schema.sql` を除外しています。
 
 1. SupabaseのSQL Editorで `supabase/schema.sql` を実行する
-2. Vercelでこのリポジトリを静的サイトとしてデプロイする
+2. 楽器・備品台帳を使う場合は `supabase/equipment_ledger.sql` を実行する
+3. Vercelでこのリポジトリを静的サイトとしてデプロイする
 
 ## スマートフォンで使う
 

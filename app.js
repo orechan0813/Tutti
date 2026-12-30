@@ -47,7 +47,7 @@
         { id: 'song-5', title: '銀河鉄道999', byline: 'タケカワ ユキヒデ / 樽屋 雅徳 編曲', sortKey: 'Galaxy Express 999', drive: 'https://drive.google.com/', youtube: 'https://www.youtube.com/results?search_query=Galaxy+Express+999+wind+orchestra' }
       ]
     };
-    const emptyWorkspace = () => ({ isAdmin: false, isOwner: false, plan: 'free', schoolId: null, schoolName: '', clubName: '', inviteCode: '', userName: '', userId: null, groups: [], theme: { page: '#f3f5ef', ink: '#19332f', font: 'DM Sans' }, events: [], notices: [], absences: [], equipmentItems: [], equipmentLoans: [], lost: { title: '落とし物の報告はありません', body: '', image: '', date: dayKey(new Date()) }, requests: [], members: [], songs: [] });
+    const emptyWorkspace = () => ({ isAdmin: false, isOwner: false, plan: 'free', schoolId: null, schoolName: '', clubName: '', inviteCode: '', userName: '', userId: null, groups: [], theme: { page: '#f3f5ef', ink: '#19332f', font: 'DM Sans' }, events: [], notices: [], absences: [], equipmentItems: [], equipmentLoans: [], equipmentLedger: [], lost: { title: '落とし物の報告はありません', body: '', image: '', date: dayKey(new Date()) }, requests: [], members: [], songs: [] });
     let data = emptyWorkspace();
     let currentSession = null;
     let currentProfile = null;
@@ -65,6 +65,7 @@
     let onboardingRequired = false;
     let onboardingProfile = null;
     let activePage = 'home';
+    let equipmentLedgerFilters = { search: '', category: '', status: '' };
     const tunerState = {
       view: 'metronome', bpm: 120, beats: 4, subdivision: 1, volume: 0.7, accentPattern: 0,
       flash: false, vibrate: false, a4: (() => { try { const value = Number(localStorage.getItem('tutti.tuner.a4')); return value >= 435 && value <= 446 ? value : 442; } catch { return 442; } })(),
@@ -365,7 +366,7 @@
       const defaults = emptyWorkspace();
       if (!data || typeof data !== 'object' || Array.isArray(data)) data = defaults;
       else data = { ...defaults, ...data };
-      for (const key of ['groups', 'events', 'notices', 'absences', 'equipmentItems', 'equipmentLoans', 'requests', 'members', 'songs']) {
+      for (const key of ['groups', 'events', 'notices', 'absences', 'equipmentItems', 'equipmentLoans', 'equipmentLedger', 'requests', 'members', 'songs']) {
         if (!Array.isArray(data[key])) data[key] = [];
       }
       if (!data.theme || typeof data.theme !== 'object' || Array.isArray(data.theme)) data.theme = defaults.theme;
@@ -480,7 +481,7 @@
           plan = planRow?.plan || 'free';
         }
       } catch (error) { isOwner = false; }
-      const [members, scheduleRows, reports, songRows, announcementRows, settingsData, equipmentItemRows, equipmentLoanRows, scheduleItemRows] = await Promise.all([
+      const [members, scheduleRows, reports, songRows, announcementRows, settingsData, equipmentItemRows, equipmentLoanRows, scheduleItemRows, equipmentLedgerRows] = await Promise.all([
         readRows(supabaseClient.from('school_memberships').select('user_id, school_id, full_name, part, grade, grade_as_of, is_admin').eq('school_id', schoolId).order('full_name'), 'school_memberships'),
         readScheduleRows(schoolId),
         readRows(supabaseClient.from('reports').select('id, reporter_id, kind, report_date, title, reason, arrival_at, photo_url, status, created_at, updated_at').eq('school_id', schoolId).order('created_at', { ascending: false }), 'reports'),
@@ -489,7 +490,8 @@
         readOptionalRow(supabaseClient.from('club_settings').select('theme_page, theme_ink, theme_font').eq('school_id', schoolId).maybeSingle(), 'club_settings'),
         readRows(supabaseClient.from('equipment_items').select('id, name, total_count').eq('school_id', schoolId).order('name'), 'equipment_items'),
         readRows(supabaseClient.from('equipment_loans').select('id, item_id, borrower_id, borrower_part, quantity, borrowed_at').eq('school_id', schoolId).is('returned_at', null).order('borrowed_at'), 'equipment_loans'),
-        readRows(supabaseClient.from('schedule_items').select('id, schedule_id, title, start_time, end_time, sort_order').eq('school_id', schoolId).order('sort_order'), 'schedule_items')
+        readRows(supabaseClient.from('schedule_items').select('id, schedule_id, title, start_time, end_time, sort_order').eq('school_id', schoolId).order('sort_order'), 'schedule_items'),
+        readRows(supabaseClient.from('equipment_ledger').select('id, school_id, name, category, management_code, condition, usage_status, current_user_name, shareable_to_gatti, notes, updated_at, updated_by').eq('school_id', schoolId).order('name'), 'equipment_ledger')
       ]);
       if (sequence !== loadSequence) return;
       const reportsForView = await Promise.all(reports.map(async report => {
@@ -523,6 +525,7 @@
         theme: settingsData ? { page: settingsData.theme_page, ink: settingsData.theme_ink, font: settingsData.theme_font } : { page: '#f3f5ef', ink: '#19332f', font: 'DM Sans' },
         equipmentItems: equipmentItemRows,
         equipmentLoans: equipmentLoanRows,
+        equipmentLedger: equipmentLedgerRows,
         lost: { title: '落とし物の報告はありません', body: '', image: '', date: dayKey(new Date()) }
       };
       const lostReport = reportsForView.find(item => item.kind === 'lost_found' && item.status !== 'rejected');
@@ -569,7 +572,7 @@
         }, 180);
       };
       const channel = supabaseClient.channel(`school:${schoolId}`);
-      for (const table of ['profiles', 'schedules', 'reports', 'songs', 'announcements', 'club_settings', 'equipment_items', 'equipment_loans', 'schedule_items']) {
+      for (const table of ['profiles', 'schedules', 'reports', 'songs', 'announcements', 'club_settings', 'equipment_items', 'equipment_loans', 'equipment_ledger', 'schedule_items']) {
         channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `school_id=eq.${schoolId}` }, refresh);
       }
       channel.on('postgres_changes', { event: '*', schema: 'public', table: 'school_memberships', filter: `user_id=eq.${currentSession.user.id}` }, refresh);
@@ -636,8 +639,10 @@
       }
       const signedInActions = '<button class="secondary-button" data-auth-action="sign-out">ログアウト</button>';
       const authProviderButtons = '<div class="auth-provider-buttons"><button type="button" class="auth-provider-button" data-auth-action="google-auth"><span class="auth-provider-mark google" aria-hidden="true">G</span>Googleでログイン</button><button type="button" class="auth-provider-button" data-auth-action="microsoft-auth"><span class="auth-provider-mark microsoft" aria-hidden="true">M</span>Microsoftでログイン</button></div><div class="auth-divider">またはメールアドレス</div>';
-      const authForm = `<form id="authForm" class="field-grid">${signupFields}<div class="field full"><label for="authEmail">メールアドレス</label><input id="authEmail" name="email" type="email" autocomplete="email" placeholder="組織用メールアドレスを入力" required></div><div class="field full"><label for="authPassword">パスワード</label><input id="authPassword" name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}" minlength="6" required></div><div class="field full"><button class="primary-button" type="submit">${registering ? '登録する' : 'ログイン'}</button></div></form><button type="button" class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="email-otp">メールにワンタイムコードを送信</button><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="toggle-mode">${registering ? 'ログイン画面に戻る' : '新規部員登録'}</button>${registering ? '' : '<button type="button" class="demo-button" data-auth-action="start-demo">▶　デモ画面を試す（登録不要）</button><p class="demo-hint">架空の部活データで、そのまま体験できます</p>'}`;
+      const authForm = `<form id="authForm" class="field-grid">${signupFields}<div class="field full"><label for="authEmail">メールアドレス</label><input id="authEmail" name="email" type="email" autocomplete="email" placeholder="メールアドレスを入力" required></div><div class="field full"><label for="authPassword">パスワード</label><input id="authPassword" name="password" type="password" autocomplete="${registering ? 'new-password' : 'current-password'}" minlength="6" required></div><div class="field full"><button class="primary-button" type="submit">${registering ? '登録する' : 'ログイン'}</button></div></form><button type="button" class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="email-otp">メールにワンタイムコードを送信</button><button class="secondary-button" style="width:100%;margin-top:9px" data-auth-action="toggle-mode">${registering ? 'ログイン画面に戻る' : '新規部員登録'}</button>${registering ? '' : '<button type="button" class="demo-button" data-auth-action="start-demo">▶　デモ画面を試す（登録不要）</button><p class="demo-hint">架空の部活データで、そのまま体験できます</p>'}`;
       document.getElementById('authStage').innerHTML = `<section class="auth-panel"><div class="brand" style="padding:0"><div class="brand-mark">T</div><div><div class="brand-name">tutti</div><div class="brand-caption">部活の毎日を、ひとつに。</div></div></div><h1>${title}</h1><p class="auth-message">${escapeHtml(message)}</p>${signedIn ? signedInActions : `${authProviderButtons}${registering && signupType === 'create' ? '<div class="create-tip"><strong>はじめに：</strong>顧問の先生や代表者が、まず<strong>部活専用のGoogleアカウント（Gmailアドレス）</strong>を新しく取得し、そのアドレスで登録してください。登録後、ホーム画面下部の<strong>招待コード（リンク）</strong>をLINEグループ等に送れば、部員が参加できます。</div>' : ''}${authForm}`}<div class="auth-error" id="authError"></div>${signedIn ? '' : `<p class="guide-row">${guideLinkMarkup()}</p>`}</section>`;
+      const authEmailInput = document.getElementById('authEmail');
+      if (authEmailInput) authEmailInput.placeholder = registering && signupType === 'create' ? '組織用メールアドレスを入力' : 'メールアドレスを入力';
       const inviteInput = document.getElementById('authInviteCode');
       if (registering && signupType === 'join' && inviteInput && validInvitationCodeFromUrl) inviteInput.value = validInvitationCodeFromUrl;
       if (registering && !privacyPolicyAccepted && !privacyPolicyModalOpen) openRegistrationPolicy();
@@ -818,9 +823,9 @@
       }
     }
     const setActiveNav = page => {
-      const tabPage = { library: 'activity', equipment: 'activity', tuner: 'activity', admin: 'settings' };
+      const tabPage = { library: 'activity', equipment: 'activity', equipmentLedger: 'activity', tuner: 'activity', admin: 'settings' };
       document.querySelectorAll('.bottom-nav-item[data-page]').forEach(item => item.classList.toggle('active', item.dataset.page === (tabPage[page] || page)));
-      const labels = { home: 'ホーム', calendar: 'カレンダー', library: '楽譜・音源', equipment: '備品貸出', tuner: 'チューナー・メトロノーム', activity: '活動・備品', settings: '設定・管理', admin: '管理者画面' };
+      const labels = { home: 'ホーム', calendar: 'カレンダー', library: '楽譜・音源', equipment: '備品貸出', equipmentLedger: '楽器・備品台帳', tuner: 'チューナー・メトロノーム', activity: '活動・備品', settings: '設定・管理', admin: '管理者画面' };
       document.getElementById('crumbTitle').textContent = labels[page] || 'ホーム';
     };
     /* ===== アクセス数のカウント（Tutti全体 / デモ画面） ===== */
@@ -869,6 +874,7 @@
       if (activePage === 'calendar') renderCalendar();
       if (activePage === 'library') renderLibrary();
       if (activePage === 'equipment') renderEquipment();
+      if (activePage === 'equipmentLedger') renderEquipmentLedger();
       if (activePage === 'activity') renderActivityHub();
       if (activePage === 'tuner') renderTunerTool();
       if (activePage === 'settings') renderSettings();
@@ -1386,6 +1392,46 @@ function renderAdmin() {
       }).join('');
       content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">EQUIPMENT</div><h1>備品貸出</h1><div class="subheading">部の備品を、誰がいくつ借りているか一目でわかります。</div></div>${data.isAdmin ? '<button class="primary-button" data-action="equip-add">＋　備品を追加</button>' : ''}</div><div class="equip-grid">${cards || `<div class="empty-state">${data.isAdmin ? '備品がまだありません。「＋ 備品を追加」から、備品名と持っている個数を登録してください。' : '備品はまだ登録されていません。'}</div>`}</div>`;
     }
+    const equipmentLedgerCategories = ['管楽器', '弦楽器', '打楽器', '軽音機材', '鍵盤楽器', '備品', 'その他'];
+    const equipmentLedgerStatuses = ['使用中', '空き（保管中）', '貸出可', '修理・調整中'];
+    const equipmentLedgerConditions = ['良好', '要調整', '修理中', '不良'];
+    const equipmentLedgerUserInput = id => [...document.querySelectorAll('[data-ledger-user]')].find(input => input.dataset.ledgerUser === id);
+    async function setEquipmentLedgerStatus(item, status, userName) {
+      const cleanName = status === '空き（保管中）' ? '' : String(userName || '').trim().slice(0, 120);
+      if (!equipmentLedgerStatuses.includes(status)) throw new Error('使用ステータスを確認してください。');
+      const { error } = await supabaseClient.rpc('set_equipment_ledger_status', {
+        p_item_id: item.id,
+        p_usage_status: status,
+        p_current_user_name: cleanName || null
+      });
+      if (error) throw error;
+      await loadWorkspace(currentSession.user);
+      showToast('使用状況を更新しました');
+    }
+    function renderEquipmentLedger() {
+      const filters = equipmentLedgerFilters;
+      const rows = data.equipmentLedger.filter(item => {
+        const searchText = `${item.name} ${item.management_code || ''} ${item.current_user_name || ''}`.toLocaleLowerCase('ja');
+        return (!filters.search || searchText.includes(filters.search.toLocaleLowerCase('ja')))
+          && (!filters.category || item.category === filters.category)
+          && (!filters.status || item.usage_status === filters.status);
+      });
+      const cards = rows.map(item => {
+        const isInUse = item.usage_status === '使用中';
+        const lastUpdated = item.updated_at ? new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(item.updated_at)) : '';
+        const availability = item.usage_status === '空き（保管中）' || item.usage_status === '貸出可';
+        const statusClass = isInUse ? 'is-in-use' : availability ? 'is-available' : 'is-maintenance';
+        return `<article class="panel ledger-card"><div class="panel-head"><div><div class="panel-title">${escapeHtml(item.name)}</div><div class="panel-note">${escapeHtml(item.category)}${item.management_code ? ` · ${escapeHtml(item.management_code)}` : ''}</div></div><span class="ledger-status ${statusClass}">${escapeHtml(item.usage_status)}</span></div><div class="panel-body"><div class="ledger-meta"><span>状態：${escapeHtml(item.condition)}</span>${item.shareable_to_gatti ? '<span class="ledger-share">Gatti連携候補</span>' : ''}</div>${item.notes ? `<p class="ledger-notes">${escapeHtml(item.notes)}</p>` : ''}<label class="ledger-user-field">現在の使用者<input type="text" maxlength="120" data-ledger-user="${escapeHtml(item.id)}" value="${escapeHtml(item.current_user_name || '')}" placeholder="${isInUse ? '氏名を入力（任意）' : '空きの場合は空欄'}" aria-label="${escapeHtml(item.name)}の現在の使用者"></label><div class="ledger-actions"><button type="button" class="${isInUse ? 'secondary-button' : 'primary-button'}" data-action="ledger-toggle" data-item-id="${escapeHtml(item.id)}">${isInUse ? '空きにする' : '使用中にする'}</button><select data-ledger-status="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.name)}の使用ステータス">${equipmentLedgerStatuses.map(status => `<option value="${escapeHtml(status)}" ${item.usage_status === status ? 'selected' : ''}>${escapeHtml(status)}</option>`).join('')}</select>${data.isAdmin ? `<button type="button" class="secondary-button" data-action="ledger-edit" data-item-id="${escapeHtml(item.id)}">編集</button>` : ''}</div><div class="ledger-updated">${lastUpdated ? `最終更新 ${escapeHtml(lastUpdated)}` : ''}</div></div></article>`;
+      }).join('');
+      content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">EQUIPMENT LEDGER</div><h1>楽器・備品台帳</h1><div class="subheading">部の楽器・備品の状態と使用状況</div></div>${data.isAdmin ? '<button type="button" class="primary-button" data-action="ledger-add">＋　台帳に追加</button>' : ''}</div><form id="ledgerFilterForm" class="ledger-filters"><input name="search" type="search" value="${escapeHtml(filters.search)}" placeholder="名前・管理番号・使用者で検索" aria-label="台帳を検索"><select name="category" aria-label="カテゴリで絞り込み"><option value="">すべてのカテゴリ</option>${equipmentLedgerCategories.map(category => `<option value="${escapeHtml(category)}" ${filters.category === category ? 'selected' : ''}>${escapeHtml(category)}</option>`).join('')}</select><select name="status" aria-label="ステータスで絞り込み"><option value="">すべての状態</option>${equipmentLedgerStatuses.map(status => `<option value="${escapeHtml(status)}" ${filters.status === status ? 'selected' : ''}>${escapeHtml(status)}</option>`).join('')}</select><button type="submit" class="secondary-button">絞り込む</button></form><div class="equip-grid">${cards || `<div class="empty-state">${data.equipmentLedger.length ? '条件に合う台帳がありません。' : data.isAdmin ? '台帳に登録された楽器・備品はありません。' : '台帳はまだ登録されていません。'}</div>`}</div>`;
+    }
+    function openEquipmentLedgerModal(item = null) {
+      if (!data.isAdmin) return;
+      const categoryOptions = equipmentLedgerCategories.map(category => `<option value="${escapeHtml(category)}" ${item?.category === category ? 'selected' : ''}>${escapeHtml(category)}</option>`).join('');
+      const statusOptions = equipmentLedgerStatuses.map(status => `<option value="${escapeHtml(status)}" ${(item?.usage_status || '空き（保管中）') === status ? 'selected' : ''}>${escapeHtml(status)}</option>`).join('');
+      const conditionOptions = equipmentLedgerConditions.map(condition => `<option value="${escapeHtml(condition)}" ${(item?.condition || '良好') === condition ? 'selected' : ''}>${escapeHtml(condition)}</option>`).join('');
+      openModal(item ? '台帳を編集' : '楽器・備品を追加', `<form id="equipmentLedgerForm" data-id="${item ? escapeHtml(item.id) : ''}" class="field-grid"><div class="field full"><label for="ledgerName">楽器・備品名</label><input id="ledgerName" required maxlength="120" value="${escapeHtml(item?.name || '')}" placeholder="例：トランペット 1号機"></div><div class="field"><label for="ledgerCategory">カテゴリ</label><select id="ledgerCategory">${categoryOptions}</select></div><div class="field"><label for="ledgerCode">管理番号（任意）</label><input id="ledgerCode" maxlength="80" value="${escapeHtml(item?.management_code || '')}"></div><div class="field"><label for="ledgerCondition">状態</label><select id="ledgerCondition">${conditionOptions}</select></div><div class="field"><label for="ledgerUsageStatus">使用ステータス</label><select id="ledgerUsageStatus">${statusOptions}</select></div><div class="field full"><label for="ledgerCurrentUser">現在の使用者（任意）</label><input id="ledgerCurrentUser" maxlength="120" value="${escapeHtml(item?.current_user_name || '')}" placeholder="空きの場合は空欄"></div><div class="field full"><label for="ledgerNotes">メモ・備考</label><textarea id="ledgerNotes" maxlength="2000" placeholder="メーカー、型番、購入時期、注意事項など">${escapeHtml(item?.notes || '')}</textarea></div><label class="ledger-share-toggle"><input id="ledgerShareable" type="checkbox" ${item?.shareable_to_gatti ? 'checked' : ''}><span>外部シェア（Gatti）対象としてマークする</span></label><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">保存</button></div></div>${item ? `<div class="field full"><button type="button" class="danger-button" data-action="ledger-delete" data-item-id="${escapeHtml(item.id)}">この台帳項目を削除</button></div>` : ''}</form>`);
+    }
     function tempoMark(bpm) {
       if (bpm < 40) return 'Largo';
       if (bpm < 60) return 'Adagio';
@@ -1807,6 +1853,7 @@ function renderAdmin() {
         <div class="stack">
           <button type="button" class="settings-action" data-page="library"><span class="contact-option-icon">♫</span><span class="settings-action-main"><span class="settings-action-title">楽譜・音源</span><br><span class="settings-action-note">共有された楽譜や参考音源を見る</span></span><span aria-hidden="true">→</span></button>
           <button type="button" class="settings-action" data-page="equipment"><span class="contact-option-icon">♩</span><span class="settings-action-main"><span class="settings-action-title">備品貸出</span><br><span class="settings-action-note">備品の空き状況を確認・貸出する</span></span><span aria-hidden="true">→</span></button>
+          <button type="button" class="settings-action" data-page="equipmentLedger"><span class="contact-option-icon">♫</span><span class="settings-action-main"><span class="settings-action-title">楽器・備品台帳</span><br><span class="settings-action-note">個体ごとの状態と使用状況を確認・更新する</span></span><span aria-hidden="true">→</span></button>
           <button type="button" class="settings-action" data-page="tuner"><span class="contact-option-icon">⏱</span><span class="settings-action-main"><span class="settings-action-title">チューナー・メトロノーム</span><br><span class="settings-action-note">メトロノームと442Hz基準チューナーを使う</span></span><span aria-hidden="true">→</span></button>
         </div>`;
     }
@@ -2633,6 +2680,32 @@ function renderAdmin() {
       }
       if (target.dataset.action === 'history-back') { historyState.editing = null; renderHistory(); return; }
       if (target.dataset.action === 'history-delete') { deleteHistoryItem(target.dataset.kind, target.dataset.id).catch(showDatabaseError); return; }
+      if (target.dataset.action === 'ledger-add') { openEquipmentLedgerModal(); return; }
+      if (target.dataset.action === 'ledger-edit') {
+        const item = data.equipmentLedger.find(entry => entry.id === target.dataset.itemId);
+        if (item) openEquipmentLedgerModal(item);
+        return;
+      }
+      if (target.dataset.action === 'ledger-toggle') {
+        const item = data.equipmentLedger.find(entry => entry.id === target.dataset.itemId);
+        if (!item) return;
+        const userInput = equipmentLedgerUserInput(item.id);
+        const status = item.usage_status === '使用中' ? '空き（保管中）' : '使用中';
+        setEquipmentLedgerStatus(item, status, userInput ? userInput.value : (status === '使用中' ? data.userName : '')).catch(error => { showDatabaseError(error); renderEquipmentLedger(); });
+        return;
+      }
+      if (target.dataset.action === 'ledger-delete') {
+        if (!data.isAdmin) return;
+        const item = data.equipmentLedger.find(entry => entry.id === target.dataset.itemId);
+        if (!item || !window.confirm(`「${item.name}」を台帳から削除しますか？`)) return;
+        (async () => {
+          checkedData(await supabaseClient.from('equipment_ledger').delete().eq('id', item.id).eq('school_id', data.schoolId).select('id'));
+          closeModal();
+          await loadWorkspace(currentSession.user);
+          showToast('台帳から削除しました');
+        })().catch(showDatabaseError);
+        return;
+      }
       if (target.dataset.action === 'equip-add') { openEquipmentItemModal(); return; }
       if (target.dataset.action === 'equip-edit') { const item = data.equipmentItems.find(entry => entry.id === target.dataset.itemId); if (item) openEquipmentItemModal(item); return; }
       if (target.dataset.action === 'equip-borrow') { const item = data.equipmentItems.find(entry => entry.id === target.dataset.itemId); if (item) openEquipmentBorrow(item); return; }
@@ -3011,6 +3084,13 @@ function renderAdmin() {
       if (event.target.closest?.('#eventForm')) queueNewEventDraftSave();
     });
     document.addEventListener('change', event => {
+      if (event.target.matches?.('[data-ledger-status]')) {
+        const item = data.equipmentLedger.find(entry => entry.id === event.target.dataset.ledgerStatus);
+        if (!item) return;
+        const userInput = equipmentLedgerUserInput(item.id);
+        setEquipmentLedgerStatus(item, event.target.value, userInput ? userInput.value : (event.target.value === '使用中' ? data.userName : '')).catch(error => { showDatabaseError(error); renderEquipmentLedger(); });
+        return;
+      }
       if (event.target.matches?.('[data-part-select]')) {
         const field = document.querySelector(`[data-part-other-field="${event.target.id}"]`);
         const input = field?.querySelector('[data-part-other]');
@@ -3062,6 +3142,45 @@ function renderAdmin() {
     });
     document.addEventListener('submit', async event => {
       event.preventDefault(); const form=event.target;
+      if (form.id === 'ledgerFilterForm') {
+        const values = new FormData(form);
+        equipmentLedgerFilters = {
+          search: String(values.get('search') || '').trim(),
+          category: String(values.get('category') || ''),
+          status: String(values.get('status') || '')
+        };
+        renderEquipmentLedger();
+        return;
+      }
+      if (form.id === 'equipmentLedgerForm') {
+        if (!data.isAdmin) return;
+        try {
+          const name = document.getElementById('ledgerName').value.trim();
+          if (!name) throw new Error('楽器・備品名を入力してください。');
+          const usageStatus = document.getElementById('ledgerUsageStatus').value;
+          const currentUserName = document.getElementById('ledgerCurrentUser').value.trim();
+          const payload = {
+            name,
+            category: document.getElementById('ledgerCategory').value,
+            management_code: document.getElementById('ledgerCode').value.trim() || null,
+            condition: document.getElementById('ledgerCondition').value,
+            usage_status: usageStatus,
+            current_user_name: usageStatus === '空き（保管中）' ? null : currentUserName || null,
+            shareable_to_gatti: document.getElementById('ledgerShareable').checked,
+            notes: document.getElementById('ledgerNotes').value.trim() || null
+          };
+          const id = form.dataset.id;
+          if (id) checkedData(await supabaseClient.from('equipment_ledger').update(payload).eq('id', id).eq('school_id', data.schoolId).select('id'));
+          else {
+            const inserted = checkedData(await supabaseClient.from('equipment_ledger').insert({ school_id: data.schoolId, ...payload }).select('id'));
+            if (!inserted.length) throw new Error('台帳を保存できませんでした。');
+          }
+          closeModal();
+          await loadWorkspace(currentSession.user);
+          showToast(id ? '台帳を更新しました' : '台帳に追加しました');
+        } catch (error) { showDatabaseError(error); }
+        return;
+      }
       if (form.id === 'otpForm') {
         const submitButton = form.querySelector('button[type="submit"]');
         submitButton.disabled = true;
@@ -3640,7 +3759,7 @@ function renderAdmin() {
         ],
         schedules: [], schedule_items: [], reports: [], songs: [], announcements: [],
         club_settings: [{ school_id: S, theme_page: '#f3f5ef', theme_ink: '#19332f', theme_font: 'DM Sans' }],
-        equipment_items: [], equipment_loans: []
+        equipment_items: [], equipment_loans: [], equipment_ledger: []
       };
       const addEvent = (offset, start, end, title, place, detail, menus = []) => {
         const key = shiftDay(offset), id = nid('sch');
@@ -3727,6 +3846,10 @@ function renderAdmin() {
       }
       const item = (name, total) => { const id = nid('eq'); db.equipment_items.push({ id, school_id: S, name, total_count: total }); return id; };
       const stand = item('譜面台', 30), metro = item('メトロノーム', 6), tuner = item('チューナー', 8), mute = item('弱音器（ミュート）', 5);
+      const ledgerItem = (name, category, management_code, condition, usage_status, current_user_name, shareable_to_gatti, notes) => db.equipment_ledger.push({ id: nid('ledger'), school_id: S, name, category, management_code, condition, usage_status, current_user_name, shareable_to_gatti, notes, updated_at: new Date().toISOString(), updated_by: DEMO_USER_ID });
+      ledgerItem('ヴァイオリン 1号機', '弦楽器', 'STR-001', '良好', '使用中', '高橋 澪', false, '弓・ケース付き');
+      ledgerItem('譜面台 A', '備品', 'SUP-014', '良好', '空き（保管中）', null, false, '倉庫入口に保管');
+      ledgerItem('トランペット 2号機', '管楽器', 'WND-002', '要調整', '修理・調整中', null, true, '第3ピストンの動作を確認');
       const loan = (itemId, who, part, quantity, days) => db.equipment_loans.push({ id: nid('loan'), school_id: S, item_id: itemId, borrower_id: who, borrower_part: part, quantity, borrowed_at: ago(days), returned_at: null });
       loan(stand, 'm-yamaguchi', 'Trumpet', 6, 0.3); loan(stand, 'm-sasaki', 'Flute', 4, 1);
       loan(metro, 'm-matsumoto', 'Percussion', 2, 0.5); loan(tuner, 'm-inoue', 'Clarinet', 1, 2); loan(mute, 'm-yamaguchi', 'Trumpet', 2, 1);
@@ -3737,6 +3860,7 @@ function renderAdmin() {
         if (table === 'announcements') Object.assign(base, { author_id: DEMO_USER_ID, created_at: new Date().toISOString() });
         if (table === 'songs') Object.assign(base, { arranger: null, drive_url: null, youtube_url: null, audio_file_path: null });
         if (table === 'equipment_loans') Object.assign(base, { returned_at: null, borrowed_at: new Date().toISOString() });
+        if (table === 'equipment_ledger') Object.assign(base, { management_code: null, current_user_name: null, shareable_to_gatti: false, notes: null, updated_at: new Date().toISOString(), updated_by: DEMO_USER_ID });
         return { ...base, ...value };
       };
       const sortKey = value => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) ? Date.parse(value) : value;
@@ -3778,7 +3902,7 @@ function renderAdmin() {
               out.push(copy(row));
             }
           } else if (this.op === 'update') {
-            rows.filter(match).forEach(row => { Object.assign(row, this.payload); if (this.table === 'reports') row.updated_at = new Date().toISOString(); out.push(copy(row)); });
+            rows.filter(match).forEach(row => { Object.assign(row, this.payload); if (this.table === 'reports' || this.table === 'equipment_ledger') { row.updated_at = new Date().toISOString(); row.updated_by = DEMO_USER_ID; } out.push(copy(row)); });
           } else {
             for (let index = rows.length - 1; index >= 0; index--) {
               if (!match(rows[index])) continue;
@@ -3815,6 +3939,15 @@ function renderAdmin() {
           const out = db.equipment_loans.filter(row => row.item_id === target.id && !row.returned_at).reduce((sum, row) => sum + row.quantity, 0);
           if (args.p_quantity > target.total_count - out) return { data: null, error: { message: '空きが足りません。' } };
           db.equipment_loans.push({ id: nid('loan'), school_id: S, item_id: target.id, borrower_id: DEMO_USER_ID, borrower_part: args.p_part, quantity: args.p_quantity, borrowed_at: new Date().toISOString(), returned_at: null });
+          return { data: null, error: null };
+        },
+        set_equipment_ledger_status: async args => {
+          const row = db.equipment_ledger.find(item => item.id === args.p_item_id);
+          if (!row || !equipmentLedgerStatuses.includes(args.p_usage_status)) return { data: null, error: { message: '台帳項目または使用ステータスが見つかりません。' } };
+          row.usage_status = args.p_usage_status;
+          row.current_user_name = args.p_usage_status === '空き（保管中）' ? null : args.p_current_user_name;
+          row.updated_at = new Date().toISOString();
+          row.updated_by = DEMO_USER_ID;
           return { data: null, error: null };
         },
         return_equipment_loan: async args => {
