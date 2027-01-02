@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS public.reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL REFERENCES public.schools(id) ON DELETE RESTRICT,
   reporter_id uuid DEFAULT auth.uid() REFERENCES public.profiles(id) ON DELETE SET NULL,
-  kind text NOT NULL CHECK (kind IN ('absence', 'purchase_repair', 'lost_found')),
+  kind text NOT NULL CHECK (kind IN ('absence', 'early_leave', 'purchase_repair', 'lost_found')),
   report_date date NOT NULL DEFAULT CURRENT_DATE,
   title text NOT NULL,
   reason text NOT NULL DEFAULT '',
@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS public.reports (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT reports_title_not_blank CHECK (length(trim(title)) > 0),
-  CONSTRAINT reports_arrival_only_for_absence CHECK (arrival_at IS NULL OR kind = 'absence')
+  CONSTRAINT reports_arrival_only_for_attendance CHECK (arrival_at IS NULL OR kind IN ('absence', 'early_leave'))
 );
 
 CREATE TABLE IF NOT EXISTS public.songs (

@@ -206,7 +206,8 @@
       }
       return row || null;
     }
-    const reportKindLabel = kind => ({ absence: '遅刻・欠席', purchase_repair: '購入・修理', lost_found: '落とし物' }[kind] || kind);
+    const reportKindLabel = kind => ({ absence: '遅刻・欠席', early_leave: '早退', purchase_repair: '購入・修理', lost_found: '落とし物' }[kind] || kind);
+    const isAttendanceReportKind = kind => kind === 'absence' || kind === 'early_leave';
     const reportStatusLabel = status => ({ pending: '確認待ち', approved: '確認済み', rejected: '却下', resolved: '対応済み' }[status] || status);
     const partCategories = [
       { name: '木管楽器', parts: [
@@ -295,6 +296,10 @@
         const report = latestReports.get(member.id);
         if (!report) return { member, status: 'planned', label: '出席予定', detail: '出欠連絡なし' };
         const arrival = parseArrivalTime(report.arrivalAt);
+        if (report.isEarlyLeave) {
+          const hasLeft = arrival && nowSeconds > arrival.seconds;
+          return { member, status: hasLeft ? 'early_left' : 'early_leave', label: hasLeft ? '早退済み' : '早退予定', detail: report.detail || '早退連絡あり' };
+        }
         const isLate = report.isLate || Boolean(report.arrivalAt) || String(report.title || '').includes('遅刻');
         if (isLate && arrival && nowSeconds > arrival.seconds) {
           return { member, status: 'present', label: '在席中', detail: `遅刻連絡 · ${arrival.label}到着予定` };
@@ -320,7 +325,7 @@
       const todayKey = dayKey(new Date());
       const todayAbsences = data.absences.filter(item => item.date === todayKey);
       const attendance = buildTodayAttendance(todayAbsences);
-      const presentCount = attendance.filter(item => item.status !== 'late' && item.status !== 'absent').length;
+      const presentCount = attendance.filter(item => !['late', 'absent', 'early_left'].includes(item.status)).length;
       const count = document.getElementById('todayAttendanceCount');
       if (count) count.textContent = `${presentCount} / ${data.members.length}人在席中`;
       roster.innerHTML = attendance.length ? attendance.map(({ member, status, label, detail }) => `<div class="attendance-row"><div class="mini-avatar">${escapeHtml(initials(member.name))}</div><div class="person-info"><div class="person-name">${escapeHtml(member.name)}</div><div class="person-detail">${escapeHtml(member.part || 'パート未設定')} · ${escapeHtml(gradeLabel(member.grade))} · ${escapeHtml(detail)}</div></div><span class="attendance-badge ${status}">${label}</span></div>`).join('') : '<div class="empty-state">部員がいません。</div>';
@@ -516,8 +521,14 @@
         plan,
         members: members.map(member => ({ id: member.user_id, name: member.full_name, part: formatPart(member.part), grade: currentGrade(member.grade, member.grade_as_of), role: member.is_admin })),
         events: scheduleRows.map(item => ({ id: item.id, date: japanDateKey(item.starts_at), time: item.starts_time_set === false ? '' : toJapanTime(item.starts_at), endTime: item.ends_at ? toJapanTime(item.ends_at) : '', title: item.title, place: item.location, detail: item.content, items: scheduleItemRows.filter(row => row.schedule_id === item.id).map(row => ({ id: row.id, title: row.title, start: (row.start_time || '').slice(0, 5), end: (row.end_time || '').slice(0, 5) })) })),
-        requests: reportsForView.map(item => ({ id: item.id, dbStatus: item.status, type: reportKindLabel(item.kind), kind: item.kind, title: item.title, body: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : ''].filter(Boolean).join(' · '), name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', date: item.report_date, status: reportStatusLabel(item.status), createdAt: item.created_at || null, updatedAt: item.updated_at || null, photoPath: item.photo_url, photoUrl: item.photoUrl })),
-        absences: reports.filter(item => item.kind === 'absence').map(item => ({ id: item.id, reporterId: item.reporter_id, name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', title: item.title || '', isLate: Boolean(item.arrival_at) || String(item.title || '').includes('遅刻'), arrivalAt: item.arrival_at || null, status: item.status || '', createdAt: item.created_at || '', detail: [item.reason, item.arrival_at ? `到着予定 ${item.arrival_at.slice(0,5)}` : '欠席'].filter(Boolean).join(' · '), date: item.report_date })),
+        requests: reportsForView.map(item => ({ id: item.id, dbStatus: item.status, type: reportKindLabel(item.kind), kind: item.kind, title: item.title, body: [item.reason, item.arrival_at ? `${item.kind === 'early_leave' ? '早退予定' : '到着予定'} ${item.arrival_at.slice(0,5)}` : ''].filter(Boolean).join(' · '), name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', date: item.report_date, status: reportStatusLabel(item.status), createdAt: item.created_at || null, updatedAt: item.updated_at || null, photoPath: item.photo_url, photoUrl: item.photoUrl })),
+        absences: reports.filter(item => isAttendanceReportKind(item.kind)).map(item => {
+          const isEarlyLeave = item.kind === 'early_leave';
+          const isLate = !isEarlyLeave && (Boolean(item.arrival_at) || String(item.title || '').includes('遅刻'));
+          const typeLabel = isEarlyLeave ? '早退' : isLate ? '遅刻' : '欠席';
+          const timeLabel = item.arrival_at ? `${isEarlyLeave ? '早退予定' : '到着予定'} ${item.arrival_at.slice(0,5)}` : '';
+          return { id: item.id, reporterId: item.reporter_id, name: members.find(member => member.user_id === item.reporter_id)?.full_name || '部員', title: item.title || '', kind: item.kind, typeLabel, isLate, isEarlyLeave, arrivalAt: item.arrival_at || null, status: item.status || '', createdAt: item.created_at || '', detail: [item.reason, timeLabel].filter(Boolean).join(' · ') || typeLabel, date: item.report_date };
+        }),
         songs: songRows.map(item => ({ id: item.id, title: item.title, byline: [item.composer, item.arranger && `${item.arranger} 編曲`].filter(Boolean).join(' / '), sortKey: item.sort_reading, drive: item.drive_url, youtube: item.youtube_url, audioKey: item.audio_file_path })),
         notices: announcementRows
           .map(item => ({ id: item.id, title: item.title, body: item.body, date: japanDateKey(item.created_at), mark: '♪', authorId: item.author_id || null, recipientIds: Array.isArray(item.recipient_ids) ? item.recipient_ids : [] }))
@@ -866,7 +877,7 @@
       updateA2hsBanner();
       setActiveNav(activePage);
       document.getElementById('topDate').textContent = new Intl.DateTimeFormat('ja-JP', { year:'numeric', month:'long', day:'numeric', weekday:'short' }).format(new Date());
-      const pendingCount = data.requests.filter(item => item.kind !== 'absence' && item.status === '確認待ち').length;
+      const pendingCount = data.requests.filter(item => !isAttendanceReportKind(item.kind) && item.status === '確認待ち').length;
       const settingsBadge = document.getElementById('settingsBadge');
       settingsBadge.hidden = !data.isAdmin || pendingCount === 0;
       settingsBadge.textContent = pendingCount > 99 ? '99+' : String(pendingCount);
@@ -886,21 +897,21 @@
       const todayEvents = data.events.filter(event => event.date === todayKey);
       const todayAbsences = data.absences.filter(item => item.date === todayKey);
       const attendance = buildTodayAttendance(todayAbsences);
-      const presentCount = attendance.filter(item => item.status !== 'late' && item.status !== 'absent').length;
+      const presentCount = attendance.filter(item => !['late', 'absent', 'early_left'].includes(item.status)).length;
       const loanedCount = data.equipmentLoans.reduce((sum, loan) => sum + loan.quantity, 0);
       content.innerHTML = `
         <div class="welcome-row"><div><div class="eyebrow">${escapeHtml(dateLabel(todayKey))}</div><h1>${japanGreeting()}、${escapeHtml(data.userName)}さん</h1><div class="subheading">${escapeHtml(data.schoolName)} · ${escapeHtml(data.clubName)}</div></div></div>
         <div class="grid stats-grid">
           <button type="button" class="stat-card attendance-stat-card" data-action="show-attendance" aria-label="今日の部員名簿を表示"><div class="stat-top">今日の部員 <span class="stat-symbol">♧</span></div><div class="stat-number"><span id="homeAttendanceCount">${presentCount}</span><span style="font-size:13px;font-weight:500"> / ${data.members.length}</span></div><div class="stat-foot">出席予定を含む・名簿を見る</div></button>
-          <div class="stat-card"><div class="stat-top">今日の欠席・遅刻 <span class="stat-symbol" style="background:#fff0e9;color:#b56a4c">◷</span></div><div class="stat-number">${todayAbsences.length}<span style="font-size:13px;font-weight:500"> 名</span></div><div class="stat-foot">事前連絡を含む</div></div>
+          <div class="stat-card"><div class="stat-top">今日の欠席・遅刻・早退 <span class="stat-symbol" style="background:#fff0e9;color:#b56a4c">◷</span></div><div class="stat-number">${todayAbsences.length}<span style="font-size:13px;font-weight:500"> 名</span></div><div class="stat-foot">事前連絡を含む</div></div>
           <div class="stat-card"><div class="stat-top">貸出中の備品 <span class="stat-symbol" style="background:#fff5da;color:#9a782c">♩</span></div><div class="stat-number">${loanedCount}<span style="font-size:13px;font-weight:500"> 点</span></div><div class="stat-foot">${data.equipmentItems.length}種類の備品</div></div>
-          <div class="stat-card"><div class="stat-top">未確認の連絡 <span class="stat-symbol" style="background:#fcece8;color:#b75f4c">✉</span></div><div class="stat-number">${data.requests.filter(item => item.kind !== 'absence' && item.status === '確認待ち').length}<span style="font-size:13px;font-weight:500"> 件</span></div><div class="stat-foot">運営チームが確認します</div></div>
+          <div class="stat-card"><div class="stat-top">未確認の連絡 <span class="stat-symbol" style="background:#fcece8;color:#b75f4c">✉</span></div><div class="stat-number">${data.requests.filter(item => !isAttendanceReportKind(item.kind) && item.status === '確認待ち').length}<span style="font-size:13px;font-weight:500"> 件</span></div><div class="stat-foot">運営チームが確認します</div></div>
         </div>
         <div class="grid home-grid">
           <div class="stack">
             <section class="panel"><div class="panel-head"><div><div class="panel-title">本日の練習</div><div class="panel-note">みんなで合わせる時間</div></div><button class="quiet-button" data-page="calendar">カレンダー →</button></div><div class="panel-body">${todayEvents.length ? todayEvents.map(event => practiceCardMarkup(event)).join('') : '<div class="empty-state">今日は練習予定がありません。</div>'}</div></section>
             <section class="panel"><div class="panel-head"><div><div class="panel-title">全体連絡</div><div class="panel-note">部員みんなへのお知らせ</div></div><span class="panel-note">${data.notices.length}件</span></div><div class="panel-body">${data.notices.length ? data.notices.slice(0,3).map(item => `<div class="announcement${item.recipientIds.length ? ' is-private' : ''}"><div class="announcement-mark">${escapeHtml(item.mark || '♪')}</div><div><div class="announcement-head"><div class="announcement-title">${escapeHtml(item.title)}</div>${data.isAdmin ? noticeMenu(item) : ''}</div>${privateBadge(item)}<div class="announcement-copy">${announcementBodyMarkup(item.body)}</div><div class="announcement-date">${escapeHtml(dateLabel(item.date))}</div></div></div>`).join('') : '<div class="empty-state">新しい連絡はありません。</div>'}</div></section>
-            <section class="panel"><div class="panel-head"><div><div class="panel-title">今日の欠席・遅刻</div><div class="panel-note">事前に届いた連絡</div></div><button class="quiet-button" data-page="calendar">履歴を見る →</button></div><div class="panel-body">${todayAbsences.length ? `<div class="person-list">${todayAbsences.map(item => `<div class="person-row"><div class="mini-avatar">${escapeHtml(initials(item.name))}</div><div class="person-info"><div class="person-name">${escapeHtml(item.name)}</div><div class="person-detail">${escapeHtml(item.detail)}</div></div><span class="person-tag">連絡済み</span></div>`).join('')}</div>` : '<div class="empty-state">欠席・遅刻の連絡はありません。</div>'}</div></section>
+            <section class="panel"><div class="panel-head"><div><div class="panel-title">今日の欠席・遅刻・早退</div><div class="panel-note">事前に届いた連絡</div></div><button class="quiet-button" data-page="calendar">履歴を見る →</button></div><div class="panel-body">${todayAbsences.length ? `<div class="person-list">${todayAbsences.map(item => `<div class="person-row"><div class="mini-avatar">${escapeHtml(initials(item.name))}</div><div class="person-info"><div class="person-name">${escapeHtml(item.name)} · ${escapeHtml(item.typeLabel)}</div><div class="person-detail">${escapeHtml(item.detail)}</div></div><span class="attendance-badge ${item.isEarlyLeave ? 'early-leave' : item.isLate ? 'late' : 'absent'}">${escapeHtml(item.typeLabel)}</span></div>`).join('')}</div>` : '<div class="empty-state">欠席・遅刻・早退の連絡はありません。</div>'}</div></section>
           </div>
           <div class="stack">
             ${renderPushPanel()}
@@ -916,7 +927,7 @@
       const todayKey = dayKey(new Date());
       const attendance = buildTodayAttendance(data.absences.filter(item => item.date === todayKey));
       const count = document.getElementById('homeAttendanceCount');
-      if (count) count.textContent = String(attendance.filter(item => item.status !== 'late' && item.status !== 'absent').length);
+      if (count) count.textContent = String(attendance.filter(item => !['late', 'absent', 'early_left'].includes(item.status)).length);
       renderTodayAttendanceRoster();
     }, 30000);
     function renderCalendar() {
@@ -928,13 +939,21 @@
         const key = dayKey(date), isCurrent = date.getMonth() === month;
         const events = data.events.filter(item => item.date === key);
         const absences = data.absences.filter(item => item.date === key);
-        return `<div class="calendar-day ${isCurrent?'':'outside'} ${selectedDate===key?'selected':''}" data-date="${key}"><div class="calendar-number">${date.getDate()}</div>${events.slice(0,1).map(item => `<div class="calendar-event">${escapeHtml(item.title)}</div>`).join('')}${absences.length ? `<div class="calendar-event absence">欠席 ${absences.length}名</div>` : ''}</div>`;
+        const earlyLeaveCount = absences.filter(item => item.isEarlyLeave).length;
+        const lateCount = absences.filter(item => !item.isEarlyLeave && item.isLate).length;
+        const absenceCount = absences.length - earlyLeaveCount - lateCount;
+        const attendanceEvents = [
+          absenceCount ? `<div class="calendar-event absence">欠席 ${absenceCount}名</div>` : '',
+          lateCount ? `<div class="calendar-event late">遅刻 ${lateCount}名</div>` : '',
+          earlyLeaveCount ? `<div class="calendar-event early-leave">早退 ${earlyLeaveCount}名</div>` : ''
+        ].join('');
+        return `<div class="calendar-day ${isCurrent?'':'outside'} ${selectedDate===key?'selected':''}" data-date="${key}"><div class="calendar-number">${date.getDate()}</div>${events.slice(0,1).map(item => `<div class="calendar-event">${escapeHtml(item.title)}</div>`).join('')}${attendanceEvents}</div>`;
       }).join('');
       const dateEvents = data.events.filter(item => item.date === selectedDate);
       const dateAbsences = data.absences.filter(item => item.date === selectedDate);
       content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">SCHEDULE</div><h1>カレンダー</h1><div class="subheading">練習予定と、部員の出欠を確認できます。</div></div></div>
         <div class="panel calendar"><div class="panel-head"><div class="month-switch"><button class="icon-button" data-month="-1" aria-label="前の月">‹</button><div class="month-title">${year}年 ${month+1}月</div><button class="icon-button" data-month="1" aria-label="次の月">›</button></div><button class="secondary-button" data-month="today">今日</button></div><div class="calendar-grid">${weekdays.map(day => `<div class="calendar-weekday">${day}</div>`).join('')}${dayCells}</div></div>
-        <section class="panel calendar-detail"><div class="panel-head"><div><div class="panel-title">${escapeHtml(dateLabel(selectedDate))}の予定と出欠</div><div class="panel-note">${dateEvents.length ? '活動枠をタップすると詳細が開きます' : '過去の履歴・未来の欠席予定も確認できます'}</div></div></div><div class="panel-body">${dateEvents.map(item => expandedEventId === item.id ? practiceCardMarkup(item, { closeId: item.id }) : `<button type="button" class="detail-row event-toggle" data-action="toggle-event" data-id="${escapeHtml(item.id)}"><div class="detail-time">${escapeHtml(item.time || '—')}</div><div class="person-info"><div class="person-name">${escapeHtml(item.title)}</div><div class="person-detail">${escapeHtml([timeRangeLabel(item.time, item.endTime), item.place].filter(Boolean).join(' · '))}${item.items && item.items.length ? ` · タイムテーブル${item.items.length}件` : ''}</div></div><span class="panel-note">›</span></button>`).join('')}${dateAbsences.map(item => `<div class="detail-row"><div class="detail-time">${escapeHtml(item.name.split(' ')[0])}</div><div class="person-info"><div class="person-name">${escapeHtml(item.name)} · 欠席/遅刻</div><div class="person-detail">${escapeHtml(item.detail)}</div></div></div>`).join('')}${!dateEvents.length&&!dateAbsences.length?'<div class="detail-empty">この日の予定・連絡はありません。</div>':''}</div></section>`;
+        <section class="panel calendar-detail"><div class="panel-head"><div><div class="panel-title">${escapeHtml(dateLabel(selectedDate))}の予定と出欠</div><div class="panel-note">${dateEvents.length ? '活動枠をタップすると詳細が開きます' : '過去の履歴・未来の欠席予定も確認できます'}</div></div></div><div class="panel-body">${dateEvents.map(item => expandedEventId === item.id ? practiceCardMarkup(item, { closeId: item.id }) : `<button type="button" class="detail-row event-toggle" data-action="toggle-event" data-id="${escapeHtml(item.id)}"><div class="detail-time">${escapeHtml(item.time || '—')}</div><div class="person-info"><div class="person-name">${escapeHtml(item.title)}</div><div class="person-detail">${escapeHtml([timeRangeLabel(item.time, item.endTime), item.place].filter(Boolean).join(' · '))}${item.items && item.items.length ? ` · タイムテーブル${item.items.length}件` : ''}</div></div><span class="panel-note">›</span></button>`).join('')}${dateAbsences.map(item => `<div class="detail-row"><div class="detail-time">${escapeHtml(item.name.split(' ')[0])}</div><div class="person-info"><div class="person-name">${escapeHtml(item.name)} · ${escapeHtml(item.typeLabel)}</div><div class="person-detail">${escapeHtml(item.detail)}</div></div><span class="attendance-badge ${item.isEarlyLeave ? 'early-leave' : item.isLate ? 'late' : 'absent'}">${escapeHtml(item.typeLabel)}</span></div>`).join('')}${!dateEvents.length&&!dateAbsences.length?'<div class="detail-empty">この日の予定・連絡はありません。</div>':''}</div></section>`;
     }
     // ===== 楽譜ライブラリ：頭文字ごとのカード（A〜Z + その他）=====
     function songGroupKey(item) {
@@ -986,7 +1005,7 @@
 function renderAdmin() {
       ensureNewEventDraftLoaded();
       // 欠席連絡を除外した、確認待ちの件数を計算
-      const activeRequests = data.requests.filter(item => item.kind !== 'absence');
+      const activeRequests = data.requests.filter(item => !isAttendanceReportKind(item.kind));
       const pendingCount = activeRequests.filter(item => item.status === '確認待ち').length;
       
       const planNames = { free: '無料プラン' };
@@ -1316,7 +1335,7 @@ function renderAdmin() {
       }
       const isNotice = state.tab === 'notice';
       const isSchedule = state.tab === 'schedule';
-      const archivedReports = data.requests.filter(item => item.kind !== 'absence' && item.dbStatus !== 'pending');
+      const archivedReports = data.requests.filter(item => !isAttendanceReportKind(item.kind) && item.dbStatus !== 'pending');
       const tabs = `<div class="history-tabs"><button class="${isNotice ? 'primary-button' : 'secondary-button'}" type="button" data-action="history-tab" data-tab="notice">全体連絡</button><button class="${isSchedule ? 'primary-button' : 'secondary-button'}" type="button" data-action="history-tab" data-tab="schedule">練習予定</button><button class="${!isNotice && !isSchedule ? 'primary-button' : 'secondary-button'}" type="button" data-action="history-tab" data-tab="report">申請・報告</button></div>`;
       const groups = isNotice
         ? groupByDate(state.announcements, item => japanDateKey(item.created_at))
@@ -1859,7 +1878,7 @@ function renderAdmin() {
     }
     function renderSettings() {
       const currentMember = data.members.find(member => member.id === data.userId);
-      const pendingCount = data.requests.filter(item => item.kind !== 'absence' && item.status === '確認待ち').length;
+      const pendingCount = data.requests.filter(item => !isAttendanceReportKind(item.kind) && item.status === '確認待ち').length;
       content.innerHTML = `<div class="welcome-row"><div><div class="eyebrow">ACCOUNT</div><h1>管理</h1><div class="subheading">${escapeHtml(data.schoolName)} · ${escapeHtml(data.clubName)}</div></div></div>
         <div class="stack">
           <section class="panel"><div class="panel-head"><div><div class="panel-title">マイページ</div><div class="panel-note">プロフィール情報</div></div><button type="button" class="secondary-button" data-action="edit-own-profile">編集</button></div><div class="panel-body"><div class="person-row"><div class="user-avatar">${escapeHtml(initials(data.userName || '♪'))}</div><div class="person-info"><div class="person-name">${escapeHtml(data.userName)}${data.isAdmin ? ' · 部活管理者' : ''}</div><div class="person-detail">${escapeHtml(currentMember?.part || 'パート未設定')} · ${currentMember?.grade ? `${currentMember.grade}年生` : '学年未設定'}</div></div></div></div></section>
@@ -2075,7 +2094,7 @@ function renderAdmin() {
       openModal('所属グループを選択', `<div class="group-picker">${options || '<div class="empty-state">参加中の団体はありません。</div>'}</div><div class="nav-divider"></div><form id="joinGroupForm" class="field-grid"><div class="field full"><label for="joinGroupInviteCode">別の団体に参加</label><input id="joinGroupInviteCode" name="inviteCode" autocomplete="off" autocapitalize="characters" minlength="12" maxlength="12" pattern="[A-Fa-f0-9]{12}" placeholder="12桁の招待コード" required></div><div class="field full"><button type="submit" class="secondary-button">＋ グループに参加</button></div></form>`);
     }
     function formMarkup(type) {
-      if (type === 'absence') return `<form id="absenceForm"><div class="field"><label>連絡内容</label><div class="reason-options"><button type="button" class="reason-option kind-option ${absenceKind==='欠席'?'selected':''}" data-kind="欠席">欠席</button><button type="button" class="reason-option kind-option ${absenceKind==='遅刻'?'selected':''}" data-kind="遅刻">遅刻</button></div></div><div class="field" style="margin-top:15px"><label>理由</label><div class="reason-options" id="reasonOptions">${['他部活への参加','家の用事','習い事','体調不良','公欠','その他'].map(reason => `<button type="button" class="reason-option ${reason===selectedReason?'selected':''}" data-reason="${reason}">${reason}</button>`).join('')}</div></div><div class="field" style="margin-top:17px"><label>対象日</label><input name="date" type="date" required value="${dayKey(new Date())}"></div><div class="field" id="arrivalField" style="margin-top:17px" ${absenceKind==='遅刻'?'':'hidden'}><label>到着予定時刻</label><div class="clock-area" id="clockArea"></div></div><div class="field" style="margin-top:16px"><label for="absenceNote">補足</label><textarea id="absenceNote" placeholder="必要な連絡があれば入力してください"></textarea></div><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">連絡を送信</button></div></form>`;
+      if (type === 'absence') return `<form id="absenceForm"><div class="field"><label>連絡内容</label><div class="reason-options"><button type="button" class="reason-option kind-option ${absenceKind==='欠席'?'selected':''}" data-kind="欠席">欠席</button><button type="button" class="reason-option kind-option ${absenceKind==='遅刻'?'selected':''}" data-kind="遅刻">遅刻</button><button type="button" class="reason-option kind-option ${absenceKind==='早退'?'selected':''}" data-kind="早退">早退</button></div></div><div class="field" style="margin-top:15px"><label>理由</label><div class="reason-options" id="reasonOptions">${['他部活への参加','家の用事','習い事','体調不良','公欠','その他'].map(reason => `<button type="button" class="reason-option ${reason===selectedReason?'selected':''}" data-reason="${reason}">${reason}</button>`).join('')}</div></div><div class="field" style="margin-top:17px"><label>対象日</label><input name="date" type="date" required value="${dayKey(new Date())}"></div><div class="field" id="arrivalField" style="margin-top:17px" ${absenceKind==='欠席'?'hidden':''}><label id="arrivalLabel">${absenceKind==='早退'?'早退予定時刻':'到着予定時刻'}</label><div class="clock-area" id="clockArea"></div></div><div class="field" style="margin-top:16px"><label for="absenceNote">補足</label><textarea id="absenceNote" placeholder="必要な連絡があれば入力してください"></textarea></div><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">連絡を送信</button></div></form>`;
       if (type === 'purchase') return `<form id="purchaseForm" class="field-grid"><div class="field full"><label for="purchaseTitle">希望する物品・修理</label><input id="purchaseTitle" required placeholder="例：譜面台の修理"></div><div class="field"><label for="purchaseCategory">種類</label><select id="purchaseCategory"><option>購入希望</option><option>修理希望</option></select></div><div class="field"><label for="purchaseUrgency">希望時期</label><select id="purchaseUrgency"><option>急ぎではない</option><option>なるべく早く</option><option>今週中</option></select></div><div class="field full"><label for="purchaseBody">詳細</label><textarea id="purchaseBody" placeholder="数量、状態、必要な理由など"></textarea></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">希望を送信</button></div></div></form>`;
       return `<form id="lostForm" class="field-grid"><div class="field full"><label for="lostTitle">落とし物・拾得物</label><input id="lostTitle" required placeholder="例：黒い譜面ファイル"></div><div class="field full"><label for="lostPlace">場所・状況</label><textarea id="lostPlace" placeholder="見つけた場所、特徴など"></textarea></div><div class="field full"><label for="lostPhoto">写真を添付</label><input id="lostPhoto" type="file" accept="image/*"><img id="lostPreview" alt="写真プレビュー" style="display:none;max-width:100%;max-height:180px;object-fit:contain;border-radius:8px"></div><div class="field full"><div class="modal-footer"><button type="button" class="secondary-button" data-action="close-modal">キャンセル</button><button type="submit" class="primary-button">報告を送信</button></div></div></form>`;
     }
@@ -2109,10 +2128,11 @@ function renderAdmin() {
       selectedReason = '体調不良';
       absenceKind = '欠席';
       Object.assign(clocks.arrival, { hour: null, minute: null, step: 'hour' });
-      if (asSheet) openBottomSheet('遅刻・欠席連絡', formMarkup('absence'));
-      else openModal('遅刻・欠席連絡', formMarkup('absence'));
+      if (asSheet) openBottomSheet('欠席・遅刻・早退連絡', formMarkup('absence'));
+      else openModal('欠席・遅刻・早退連絡', formMarkup('absence'));
       renderClock('arrival');
-      document.getElementById('arrivalField').hidden = absenceKind !== '遅刻';
+      document.getElementById('arrivalField').hidden = absenceKind === '欠席';
+      document.getElementById('arrivalLabel').textContent = absenceKind === '早退' ? '早退予定時刻' : '到着予定時刻';
     }
     document.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.isComposing && event.target.classList && event.target.classList.contains('menu-title')) event.preventDefault();
@@ -2443,14 +2463,14 @@ function renderAdmin() {
       showToast(result.accountDeleted ? `${member.name}さんのアカウントを削除しました` : `${member.name}さんをこの団体から外しました`);
     }
     function openRequestForm(type, asSheet = false) {
-      const titles = { absence: '遅刻・欠席連絡', purchase: '購入・修理希望', lost: '落とし物を報告' };
+      const titles = { absence: '欠席・遅刻・早退連絡', purchase: '購入・修理希望', lost: '落とし物を報告' };
       if (type === 'absence') openAbsence(asSheet);
       else if (asSheet) openBottomSheet(titles[type], formMarkup(type));
       else openModal(titles[type], formMarkup(type));
     }
     function openContactSheet() {
       openBottomSheet('連絡する', `<div class="contact-options">
-        <button type="button" class="contact-option" data-form="absence"><span class="contact-option-icon">◷</span><span class="settings-action-main"><span class="settings-action-title">遅刻・欠席連絡</span><br><span class="settings-action-note">今日や今後の練習について連絡する</span></span><span aria-hidden="true">→</span></button>
+        <button type="button" class="contact-option" data-form="absence"><span class="contact-option-icon">◷</span><span class="settings-action-main"><span class="settings-action-title">欠席・遅刻・早退連絡</span><br><span class="settings-action-note">今日や今後の練習について連絡する</span></span><span aria-hidden="true">→</span></button>
         <button type="button" class="contact-option" data-form="purchase"><span class="contact-option-icon">＋</span><span class="settings-action-main"><span class="settings-action-title">購入・修理希望</span><br><span class="settings-action-note">必要な備品や楽器の修理を依頼する</span></span><span aria-hidden="true">→</span></button>
         <button type="button" class="contact-option" data-form="lost"><span class="contact-option-icon">⌕</span><span class="settings-action-main"><span class="settings-action-title">落とし物を報告</span><br><span class="settings-action-note">落とした物・見つけた物を報告する</span></span><span aria-hidden="true">→</span></button>
       </div>`);
@@ -2743,8 +2763,8 @@ function renderAdmin() {
       }
       if (target.dataset.form) { closeModal(); openRequestForm(target.dataset.form, true); return; }
       if (target.dataset.action === 'close-modal') { closeModal(); return; }
-      if (target.dataset.kind) { absenceKind=target.dataset.kind; document.querySelectorAll('.kind-option').forEach(item=>item.classList.toggle('selected',item.dataset.kind===absenceKind)); document.getElementById('arrivalField').hidden=absenceKind!=='遅刻'; return; }
-      if (target.dataset.reason) { selectedReason=target.dataset.reason; document.querySelectorAll('#reasonOptions .reason-option').forEach(item=>item.classList.toggle('selected',item.dataset.reason===selectedReason)); const arrival = document.getElementById('arrivalField'); if(arrival) arrival.hidden=absenceKind!=='遅刻'; return; }
+      if (target.dataset.kind) { absenceKind=target.dataset.kind; document.querySelectorAll('.kind-option').forEach(item=>item.classList.toggle('selected',item.dataset.kind===absenceKind)); const arrival = document.getElementById('arrivalField'); arrival.hidden=absenceKind==='欠席'; document.getElementById('arrivalLabel').textContent=absenceKind==='早退'?'早退予定時刻':'到着予定時刻'; return; }
+      if (target.dataset.reason) { selectedReason=target.dataset.reason; document.querySelectorAll('#reasonOptions .reason-option').forEach(item=>item.classList.toggle('selected',item.dataset.reason===selectedReason)); const arrival = document.getElementById('arrivalField'); if(arrival) arrival.hidden=absenceKind==='欠席'; return; }
       if (target.dataset.clock && clocks[target.dataset.clock]) {
         const clockKey = target.dataset.clock;
         const clock = clocks[clockKey];
@@ -3448,11 +3468,12 @@ function renderAdmin() {
         if(form.id==='absenceForm') {
           const date=new FormData(form).get('date');
           const note=document.getElementById('absenceNote').value.trim();
-          if(absenceKind==='遅刻' && (clocks.arrival.hour===null || clocks.arrival.minute===null)) { showToast('到着予定の時刻（時と分）を選んでください'); return; }
-          const arrivalAt=absenceKind==='遅刻'?`${clockValue('arrival')}:00`:null;
-          const title=absenceKind==='遅刻'?'練習に遅刻します':'練習を欠席します';
+          if(absenceKind!=='欠席' && (clocks.arrival.hour===null || clocks.arrival.minute===null)) { showToast(`${absenceKind==='早退'?'早退予定':'到着予定'}の時刻（時と分）を選んでください`); return; }
+          const arrivalAt=absenceKind!=='欠席'?`${clockValue('arrival')}:00`:null;
+          const kind=absenceKind==='早退'?'early_leave':'absence';
+          const title=absenceKind==='遅刻'?'練習に遅刻します':absenceKind==='早退'?'練習を早退します':'練習を欠席します';
           const reason=`${selectedReason}${note?` · ${note}`:''}`;
-          await requestEntry('absence',title,reason,date,arrivalAt);
+          await requestEntry(kind,title,reason,date,arrivalAt);
           return;
         }
         if(form.id==='purchaseForm') {

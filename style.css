@@ -111,6 +111,7 @@
     .attendance-badge.present { background: #e7f2eb; color: #397154; }
     .attendance-badge.late { background: #fff3dc; color: #987025; }
     .attendance-badge.absent { background: #fae9e5; color: #a55242; }
+    .attendance-badge.early-leave { background: #fff0dc; color: #a85d18; }
     .meter-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #edf0ec; }
     .meter-row:last-child { border: 0; padding-bottom: 0; }
     .meter-icon { width: 32px; height: 32px; display: grid; place-items: center; background: #f8f0db; border-radius: 9px; }
@@ -153,6 +154,8 @@
     .calendar-number { font-size: 11px; font-weight: 600; }
     .calendar-event { margin-top: 6px; overflow: hidden; padding: 3px 5px; border-radius: 4px; background: #e8f2ed; color: #326b58; white-space: nowrap; text-overflow: ellipsis; font-size: 9px; }
     .calendar-event.absence { background: #fff0e8; color: #a35b44; }
+    .calendar-event.late { background: #fff3dc; color: #987025; }
+    .calendar-event.early-leave { background: #fff0dc; color: #a85d18; }
     .calendar-detail { margin-top: 16px; }
     .detail-empty { padding: 19px 0; color: var(--muted); text-align: center; font-size: 12px; }
     .detail-row { display: flex; align-items: center; gap: 11px; padding: 10px 0; border-bottom: 1px solid #edf0ec; }
